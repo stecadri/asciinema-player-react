@@ -1,0 +1,175 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+
+const useStore = create(
+  persist(
+    (set, get) => ({
+      // Current state
+      selectedLog: null,
+      isPlaying: false,
+      currentTime: 0,
+      
+      // Theme (persisted)
+      theme: 'dark', // 'dark' or 'light'
+      
+      // Log metadata (persisted)
+      logMetadata: {}, // { [filename]: { starred, comments, markers, customTitle, ... } }
+      
+      // Actions
+      setSelectedLog: (log) => set({ selectedLog: log, isPlaying: false, currentTime: 0 }),
+      
+      // Toggle theme
+      toggleTheme: () => set((state) => ({
+        theme: state.theme === 'dark' ? 'light' : 'dark'
+      })),
+      
+      setTheme: (theme) => set({ theme }),
+      setIsPlaying: (isPlaying) => set({ isPlaying }),
+      setCurrentTime: (currentTime) => set({ currentTime }),
+      
+      // Rename a log (custom title)
+      renameLog: (filename, customTitle) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              customTitle: customTitle.trim() || null
+            }
+          }
+        }
+      }),
+      
+      // Star a log
+      toggleStar: (filename) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              starred: !metadata.starred,
+              starredAt: !metadata.starred ? new Date().toISOString() : null
+            }
+          }
+        }
+      }),
+      
+      // Add a comment
+      addComment: (filename, comment) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        const comments = metadata.comments || []
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              comments: [
+                ...comments,
+                {
+                  id: Date.now(),
+                  text: comment.text,
+                  timestamp: comment.timestamp,
+                  createdAt: new Date().toISOString()
+                }
+              ]
+            }
+          }
+        }
+      }),
+      
+      // Delete a comment
+      deleteComment: (filename, commentId) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        const comments = (metadata.comments || []).filter(c => c.id !== commentId)
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              comments
+            }
+          }
+        }
+      }),
+      
+      // Add a timestamp marker
+      addMarker: (filename, marker) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        const markers = metadata.markers || []
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              markers: [
+                ...markers,
+                {
+                  id: Date.now(),
+                  startTime: marker.startTime,
+                  endTime: marker.endTime || null,
+                  label: marker.label || '',
+                  color: marker.color || '#7aa2f7',
+                  createdAt: new Date().toISOString()
+                }
+              ]
+            }
+          }
+        }
+      }),
+      
+      // Update a marker
+      updateMarker: (filename, markerId, updates) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        const markers = (metadata.markers || []).map(m => 
+          m.id === markerId ? { ...m, ...updates } : m
+        )
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              markers
+            }
+          }
+        }
+      }),
+      
+      // Delete a marker
+      deleteMarker: (filename, markerId) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        const markers = (metadata.markers || []).filter(m => m.id !== markerId)
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              markers
+            }
+          }
+        }
+      }),
+      
+      // Get metadata for a specific log
+      getLogMetadata: (filename) => {
+        const state = get()
+        return state.logMetadata[filename] || { starred: false, comments: [], markers: [] }
+      },
+      
+      // Get all starred logs
+      getStarredLogs: () => {
+        const state = get()
+        return Object.entries(state.logMetadata)
+          .filter(([_, meta]) => meta.starred)
+          .map(([filename, meta]) => ({ filename, ...meta }))
+      }
+    }),
+    {
+      name: 'terminal-log-player-storage',
+      partialize: (state) => ({ logMetadata: state.logMetadata, theme: state.theme })
+    }
+  )
+)
+
+export default useStore

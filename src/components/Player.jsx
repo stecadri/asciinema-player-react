@@ -1,0 +1,710 @@
+import { useEffect, useRef, useState, useCallback } from 'react'
+import { 
+  Play, Pause, SkipBack, SkipForward,
+  Maximize2, Settings, Star, MessageSquare, Share2, Flag,
+  X, Plus, Trash2, Clock, AlertCircle, Loader2
+} from 'lucide-react'
+import useStore from '../store/useStore'
+import { formatTimestamp, formatDuration, formatDate, parseTimestamp, generateShareData } from '../utils/logParser'
+
+export default function Player({ log, onBack }) {
+  const playerRef = useRef(null)
+  const containerRef = useRef(null)
+  const playerInstanceRef = useRef(null)
+  const timeIntervalRef = useRef(null)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(log?.duration || 0)
+  const [speed, setSpeed] = useState(1)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showComments, setShowComments] = useState(false)
+  const [showMarkers, setShowMarkers] = useState(false)
+  const [newComment, setNewComment] = useState('')
+  const [newMarkerStart, setNewMarkerStart] = useState('')
+  const [newMarkerEnd, setNewMarkerEnd] = useState('')
+  const [newMarkerLabel, setNewMarkerLabel] = useState('')
+  const [markerMode, setMarkerMode] = useState('point') // point or range
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState(null)
+  
+  const { 
+    toggleStar, addComment, deleteComment, addMarker, deleteMarker, getLogMetadata 
+  } = useStore()
+  
+  const metadata = getLogMetadata(log?.filename)
+  const isStarred = metadata.starred
+  const comments = metadata.comments || []
+  const markers = metadata.markers || []
+  
+  // Initialize player
+  useEffect(() => {
+    if (!log || !playerRef.current) return
+    
+    let isCancelled = false
+    
+    // Cleanup previous instance
+    if (timeIntervalRef.current) {
+      clearInterval(timeIntervalRef.current)
+      timeIntervalRef.current = null
+    }
+    if (playerInstanceRef.current) {
+      try {
+        playerInstanceRef.current.dispose()
+      } catch (e) {
+        // Ignore disposal errors
+      }
+      playerInstanceRef.current = null
+    }
+    playerRef.current.innerHTML = ''
+    
+    setIsLoading(true)
+    setError(null)
+    setCurrentTime(0)
+    setIsPlaying(false)
+    setDuration(log.duration || 0)
+    
+    // Check if file is too large
+    if (log.tooLarge) {
+      setError(`File is too large to play (${Math.round(log.size / 1024 / 1024)}MB). Maximum supported size is 500MB.`)
+      setIsLoading(false)
+      return
+    }
+    
+    // Use dynamic import for the player
+    const initPlayer = async () => {
+      try {
+        // Dynamically import the library
+        const AsciinemaPlayer = await import('asciinema-player')
+        
+        if (isCancelled || !playerRef.current) return
+        
+        console.log('Creating player for:', log.filename)
+        console.log('Player container:', playerRef.current)
+        
+        const playerInstance = AsciinemaPlayer.create(
+          `/api/logs/${encodeURIComponent(log.filename)}`,
+          playerRef.current,
+          {
+            cols: log.width || 80,
+            rows: log.height || 24,
+            autoPlay: false,
+            preload: true,
+            loop: false,
+            speed: 1,
+            theme: 'asciinema',
+            fit: 'both',
+            controls: false,
+            idleTimeLimit: 2
+          }
+        )
+        
+        if (isCancelled) {
+          playerInstance.dispose()
+          return
+        }
+        
+        playerInstanceRef.current = playerInstance
+        console.log('Player instance created:', playerInstance)
+        
+        // The player is already created - set loading to false
+        // The player will show its own loading state
+        setIsLoading(false)
+        
+        // Try to get duration once player loads the recording
+        const checkDuration = async () => {
+          try {
+            const d = await playerInstance.getDuration()
+            console.log('Got duration:', d)
+            if (typeof d === 'number' && d > 0 && !isCancelled) {
+              setDuration(d)
+            }
+          } catch (e) {
+            console.log('Error getting duration, retrying...', e)
+          }
+        }
+        
+        // Check duration multiple times as the player loads
+        checkDuration()
+        setTimeout(checkDuration, 500)
+        setTimeout(checkDuration, 1000)
+        setTimeout(checkDuration, 2000)
+        
+        // Poll for current time
+        timeIntervalRef.current = setInterval(async () => {
+          if (playerInstanceRef.current && !isCancelled) {
+            try {
+              const time = await playerInstanceRef.current.getCurrentTime()
+              if (typeof time === 'number') {
+                setCurrentTime(time)
+              }
+            } catch (e) {
+              // Ignore errors
+            }
+          }
+        }, 500)
+        
+      } catch (err) {
+        console.error('Failed to initialize player:', err)
+        if (!isCancelled) {
+          setError(err.message || 'Failed to load recording')
+          setIsLoading(false)
+        }
+      }
+    }
+    
+    initPlayer()
+    
+    return () => {
+      isCancelled = true
+      if (timeIntervalRef.current) {
+        clearInterval(timeIntervalRef.current)
+        timeIntervalRef.current = null
+      }
+      if (playerInstanceRef.current) {
+        try {
+          playerInstanceRef.current.dispose()
+        } catch (e) {
+          // Ignore 
+        }
+        playerInstanceRef.current = null
+      }
+    }
+  }, [log?.filename])
+  
+  // Play/Pause
+  const togglePlay = useCallback(() => {
+    const player = playerInstanceRef.current
+    if (player) {
+      if (isPlaying) {
+        player.pause()
+        setIsPlaying(false)
+      } else {
+        player.play()
+        setIsPlaying(true)
+      }
+    }
+  }, [isPlaying])
+  
+  // Seek
+  const seek = useCallback((time) => {
+    const player = playerInstanceRef.current
+    if (player) {
+      const clampedTime = Math.max(0, Math.min(time, duration))
+      player.seek(clampedTime)
+      setCurrentTime(clampedTime)
+    }
+  }, [duration])
+  
+  // Handle progress bar click
+  const handleProgressClick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const percent = (e.clientX - rect.left) / rect.width
+    seek(percent * duration)
+  }
+  
+  // Handle keyboard controls
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
+      
+      switch (e.key) {
+        case ' ':
+          e.preventDefault()
+          togglePlay()
+          break
+        case 'ArrowLeft':
+          e.preventDefault()
+          seek(currentTime - 5)
+          break
+        case 'ArrowRight':
+          e.preventDefault()
+          seek(currentTime + 5)
+          break
+        case 'f':
+          containerRef.current?.requestFullscreen?.()
+          break
+      }
+    }
+    
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [togglePlay, seek, currentTime])
+  
+  // Add comment handler
+  const handleAddComment = () => {
+    if (!newComment.trim()) return
+    addComment(log.filename, {
+      text: newComment.trim(),
+      timestamp: currentTime
+    })
+    setNewComment('')
+  }
+  
+  // Add marker handler
+  const handleAddMarker = () => {
+    const startTime = parseTimestamp(newMarkerStart) || currentTime
+    const endTime = markerMode === 'range' && newMarkerEnd ? parseTimestamp(newMarkerEnd) : null
+    
+    addMarker(log.filename, {
+      startTime,
+      endTime,
+      label: newMarkerLabel.trim() || `Marker at ${formatTimestamp(startTime)}`
+    })
+    
+    setNewMarkerStart('')
+    setNewMarkerEnd('')
+    setNewMarkerLabel('')
+  }
+  
+  // Share handler
+  const handleShare = async () => {
+    const shareData = generateShareData(log, markers, comments)
+    const shareText = `Terminal Recording: ${shareData.title}\nDuration: ${formatDuration(shareData.duration)}\nRecorded: ${formatDate(shareData.recordedAt)}\n\n${markers.length} markers, ${comments.length} comments`
+    
+    try {
+      await navigator.clipboard.writeText(shareText)
+      alert('Share info copied to clipboard!')
+    } catch (e) {
+      console.error('Failed to copy:', e)
+    }
+  }
+  
+  if (!log) return null
+  
+  const progress = duration > 0 ? (currentTime / duration) * 100 : 0
+  
+  return (
+    <div ref={containerRef} className="flex-1 flex flex-col bg-terminal-bg overflow-hidden">
+      {/* Toolbar - compact action bar */}
+      <div className="flex items-center justify-between px-4 py-2 border-b border-terminal-border bg-terminal-surface">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => toggleStar(log.filename)}
+            className={`p-2 rounded-lg transition-colors ${
+              isStarred ? 'text-terminal-yellow' : 'hover:bg-terminal-bg'
+            }`}
+            title={isStarred ? 'Unstar' : 'Star'}
+          >
+            <Star className={`w-5 h-5 ${isStarred ? 'fill-terminal-yellow' : ''}`} />
+          </button>
+          <button
+            onClick={() => setShowComments(!showComments)}
+            className={`p-2 rounded-lg transition-colors relative ${
+              showComments ? 'bg-terminal-bg text-terminal-accent' : 'hover:bg-terminal-bg'
+            }`}
+            title="Comments"
+          >
+            <MessageSquare className="w-5 h-5" />
+            {comments.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-terminal-purple text-[10px] rounded-full flex items-center justify-center">
+                {comments.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setShowMarkers(!showMarkers)}
+            className={`p-2 rounded-lg transition-colors relative ${
+              showMarkers ? 'bg-terminal-bg text-terminal-accent' : 'hover:bg-terminal-bg'
+            }`}
+            title="Markers"
+          >
+            <Flag className="w-5 h-5" />
+            {markers.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-terminal-green text-[10px] rounded-full flex items-center justify-center">
+                {markers.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={handleShare}
+            className="p-2 hover:bg-terminal-bg rounded-lg transition-colors"
+            title="Share"
+          >
+            <Share2 className="w-5 h-5" />
+          </button>
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className={`p-2 rounded-lg transition-colors ${
+              showSettings ? 'bg-terminal-bg text-terminal-accent' : 'hover:bg-terminal-bg'
+            }`}
+            title="Settings"
+          >
+            <Settings className="w-5 h-5" />
+          </button>
+        </div>
+        
+        <div className="text-sm text-terminal-text/60">
+          {metadata.customTitle || log.title || log.filename} • {formatDate(log.recordedAt)} • {formatDuration(log.duration)}
+        </div>
+      </div>
+      
+      {/* Main content area */}
+      <div className="flex-1 flex overflow-hidden min-h-0">
+        {/* Player area */}
+        <div className="flex-1 flex flex-col min-h-0 min-w-0">
+          {/* Asciinema player - fills available height */}
+          <div className="flex-1 flex items-center justify-center overflow-hidden relative bg-black" style={{ minHeight: '200px' }}>
+            {isLoading && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-terminal-text/60 bg-terminal-bg z-10">
+                <Loader2 className="w-8 h-8 animate-spin text-terminal-accent" />
+                <p>Loading recording...</p>
+              </div>
+            )}
+            
+            {error && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center bg-terminal-bg z-10">
+                <AlertCircle className="w-12 h-12 text-terminal-red" />
+                <p className="text-terminal-red font-medium">Failed to load recording</p>
+                <p className="text-sm text-terminal-text/60">{error}</p>
+                <button
+                  onClick={onBack}
+                  className="mt-2 px-4 py-2 bg-terminal-surface hover:bg-terminal-border rounded-lg transition-colors"
+                >
+                  Go Back
+                </button>
+              </div>
+            )}
+            
+            {/* Player container - fills available space */}
+            <div 
+              ref={playerRef} 
+              className="asciinema-player-wrapper absolute inset-0"
+            />
+          </div>
+          
+          {/* Controls - sticky bottom */}
+          <div className="flex-shrink-0 bg-terminal-surface border-t border-terminal-border">
+            {/* Progress bar with markers */}
+            <div className="px-4 pt-3 pb-2">
+              <div 
+                className="relative h-1.5 bg-terminal-bg rounded-full cursor-pointer group"
+                onClick={handleProgressClick}
+              >
+                {/* Progress */}
+                <div 
+                  className="absolute inset-y-0 left-0 bg-terminal-accent rounded-full transition-all"
+                  style={{ width: `${progress}%` }}
+                />
+                
+                {/* Markers on progress bar */}
+                {markers.map((marker) => {
+                  const markerPos = (marker.startTime / duration) * 100
+                  const markerWidth = marker.endTime 
+                    ? ((marker.endTime - marker.startTime) / duration) * 100 
+                    : 0.5
+                  
+                  return (
+                    <div
+                      key={marker.id}
+                      className={`absolute top-0 h-full cursor-pointer group/marker ${
+                        marker.endTime ? 'bg-terminal-green/30 border-l-2 border-terminal-green' : ''
+                      }`}
+                      style={{
+                        left: `${markerPos}%`,
+                        width: marker.endTime ? `${markerWidth}%` : '4px',
+                        backgroundColor: marker.endTime ? undefined : marker.color || '#9ece6a'
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        seek(marker.startTime)
+                      }}
+                      title={marker.label}
+                    >
+                      <div className="opacity-0 group-hover/marker:opacity-100 absolute -top-8 left-1/2 -translate-x-1/2 
+                                    bg-terminal-bg px-2 py-1 rounded text-xs whitespace-nowrap z-10">
+                        {marker.label}
+                      </div>
+                    </div>
+                  )
+                })}
+                
+                {/* Hover indicator */}
+                <div className="absolute inset-y-0 left-0 right-0 opacity-0 group-hover:opacity-100">
+                  <div className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-terminal-accent rounded-full shadow-lg"
+                       style={{ left: `${progress}%`, transform: 'translate(-50%, -50%)' }} />
+                </div>
+              </div>
+            </div>
+            
+            {/* Controls row */}
+            <div className="flex items-center justify-between px-4 pb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => seek(currentTime - 10)}
+                  className="p-2 hover:bg-terminal-bg rounded-lg transition-colors"
+                  title="Back 10s"
+                >
+                  <SkipBack className="w-4 h-4" />
+                </button>
+                
+                <button
+                  onClick={togglePlay}
+                  className="p-3 bg-terminal-accent hover:bg-terminal-accent/80 rounded-full transition-colors"
+                  title={isPlaying ? 'Pause' : 'Play'}
+                >
+                  {isPlaying ? (
+                    <Pause className="w-5 h-5 text-terminal-bg" />
+                  ) : (
+                    <Play className="w-5 h-5 text-terminal-bg ml-0.5" />
+                  )}
+                </button>
+                
+                <button
+                  onClick={() => seek(currentTime + 10)}
+                  className="p-2 hover:bg-terminal-bg rounded-lg transition-colors"
+                  title="Forward 10s"
+                >
+                  <SkipForward className="w-4 h-4" />
+                </button>
+                
+                <span className="text-sm text-terminal-text/60 ml-2">
+                  {formatTimestamp(currentTime)} / {formatTimestamp(duration)}
+                </span>
+              </div>
+              
+              <div className="flex items-center gap-2">
+                {/* Quick marker button */}
+                <button
+                  onClick={() => {
+                    addMarker(log.filename, {
+                      startTime: currentTime,
+                      label: `Marker at ${formatTimestamp(currentTime)}`
+                    })
+                  }}
+                  className="p-2 hover:bg-terminal-bg rounded-lg transition-colors"
+                  title="Add marker at current time"
+                >
+                  <Flag className="w-4 h-4 text-terminal-green" />
+                </button>
+                
+                {/* Fullscreen */}
+                <button
+                  onClick={() => containerRef.current?.requestFullscreen?.()}
+                  className="p-2 hover:bg-terminal-bg rounded-lg transition-colors"
+                  title="Fullscreen"
+                >
+                  <Maximize2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        {/* Side panels */}
+        {(showComments || showMarkers || showSettings) && (
+          <div className="w-80 border-l border-terminal-border flex flex-col bg-terminal-surface overflow-hidden">
+            {/* Comments panel */}
+            {showComments && (
+              <div className="flex-1 flex flex-col overflow-hidden">
+                <div className="p-3 border-b border-terminal-border flex items-center justify-between">
+                  <h3 className="font-semibold">Comments</h3>
+                  <button onClick={() => setShowComments(false)}>
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                
+                {/* Add comment */}
+                <div className="p-3 border-b border-terminal-border">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Add a comment..."
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddComment()}
+                      className="flex-1 px-3 py-2 text-sm bg-terminal-bg border border-terminal-border rounded
+                               focus:outline-none focus:border-terminal-accent"
+                    />
+                    <button
+                      onClick={handleAddComment}
+                      disabled={!newComment.trim()}
+                      className="p-2 bg-terminal-accent text-terminal-bg rounded disabled:opacity-50"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-xs text-terminal-text/50 mt-1">
+                    At {formatTimestamp(currentTime)}
+                  </p>
+                </div>
+                
+                {/* Comments list */}
+                <div className="flex-1 overflow-y-auto p-3">
+                  {comments.length === 0 ? (
+                    <p className="text-center text-terminal-text/50 text-sm py-4">
+                      No comments yet
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {comments.map((comment) => (
+                        <div key={comment.id} className="bg-terminal-bg p-3 rounded-lg">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm flex-1">{comment.text}</p>
+                            <button
+                              onClick={() => deleteComment(log.filename, comment.id)}
+                              className="text-terminal-red hover:bg-terminal-red/20 p-1 rounded"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-2 mt-2 text-xs text-terminal-text/50">
+                            <button
+                              onClick={() => seek(comment.timestamp)}
+                              className="flex items-center gap-1 hover:text-terminal-accent"
+                            >
+                              <Clock className="w-3 h-3" />
+                              {formatTimestamp(comment.timestamp)}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            
+            {/* Markers panel */}
+            {showMarkers && !showComments && (
+              <div className="flex-1 flex flex-col overflow-hidden">
+                <div className="p-3 border-b border-terminal-border flex items-center justify-between">
+                  <h3 className="font-semibold">Markers</h3>
+                  <button onClick={() => setShowMarkers(false)}>
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                
+                {/* Add marker */}
+                <div className="p-3 border-b border-terminal-border space-y-2">
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setMarkerMode('point')}
+                      className={`flex-1 py-1 text-xs rounded ${
+                        markerMode === 'point' ? 'bg-terminal-accent text-terminal-bg' : 'bg-terminal-bg'
+                      }`}
+                    >
+                      Point
+                    </button>
+                    <button
+                      onClick={() => setMarkerMode('range')}
+                      className={`flex-1 py-1 text-xs rounded ${
+                        markerMode === 'range' ? 'bg-terminal-accent text-terminal-bg' : 'bg-terminal-bg'
+                      }`}
+                    >
+                      Range
+                    </button>
+                  </div>
+                  
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Start (mm:ss)"
+                      value={newMarkerStart}
+                      onChange={(e) => setNewMarkerStart(e.target.value)}
+                      className="flex-1 px-2 py-1 text-sm bg-terminal-bg border border-terminal-border rounded
+                               focus:outline-none focus:border-terminal-accent"
+                    />
+                    {markerMode === 'range' && (
+                      <input
+                        type="text"
+                        placeholder="End"
+                        value={newMarkerEnd}
+                        onChange={(e) => setNewMarkerEnd(e.target.value)}
+                        className="flex-1 px-2 py-1 text-sm bg-terminal-bg border border-terminal-border rounded
+                                 focus:outline-none focus:border-terminal-accent"
+                      />
+                    )}
+                  </div>
+                  
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Label (optional)"
+                      value={newMarkerLabel}
+                      onChange={(e) => setNewMarkerLabel(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddMarker()}
+                      className="flex-1 px-2 py-1 text-sm bg-terminal-bg border border-terminal-border rounded
+                               focus:outline-none focus:border-terminal-accent"
+                    />
+                    <button
+                      onClick={handleAddMarker}
+                      className="p-1 bg-terminal-green text-terminal-bg rounded"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                  
+                  <p className="text-xs text-terminal-text/50">
+                    Current: {formatTimestamp(currentTime)}
+                  </p>
+                </div>
+                
+                {/* Markers list */}
+                <div className="flex-1 overflow-y-auto p-3">
+                  {markers.length === 0 ? (
+                    <p className="text-center text-terminal-text/50 text-sm py-4">
+                      No markers yet
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {markers
+                        .sort((a, b) => a.startTime - b.startTime)
+                        .map((marker) => (
+                          <div key={marker.id} className="bg-terminal-bg p-3 rounded-lg">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex-1">
+                                <p className="text-sm font-medium">{marker.label}</p>
+                                <button
+                                  onClick={() => seek(marker.startTime)}
+                                  className="text-xs text-terminal-green hover:underline mt-1"
+                                >
+                                  {formatTimestamp(marker.startTime)}
+                                  {marker.endTime && ` - ${formatTimestamp(marker.endTime)}`}
+                                </button>
+                              </div>
+                              <button
+                                onClick={() => deleteMarker(log.filename, marker.id)}
+                                className="text-terminal-red hover:bg-terminal-red/20 p-1 rounded"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            
+            {/* Settings panel */}
+            {showSettings && !showComments && !showMarkers && (
+              <div className="p-3">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-semibold">Settings</h3>
+                  <button onClick={() => setShowSettings(false)}>
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                
+                <div className="space-y-4">
+                  <div className="text-xs text-terminal-text/50 space-y-1">
+                    <p><strong>Keyboard shortcuts:</strong></p>
+                    <p>Space - Play/Pause</p>
+                    <p>← / → - Seek ±5s</p>
+                    <p>F - Fullscreen</p>
+                  </div>
+                  
+                  <div className="text-xs text-terminal-text/50">
+                    <p><strong>Player controls:</strong></p>
+                    <p>Hover over the player to access play/pause, speed, and other controls.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

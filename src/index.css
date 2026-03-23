@@ -1,0 +1,124 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Dark theme (default) */
+:root,
+html {
+  --terminal-bg: #1a1b26;
+  --terminal-surface: #24283b;
+  --terminal-border: #414868;
+  --terminal-text: #c0caf5;
+  --terminal-accent: #7aa2f7;
+  --terminal-green: #9ece6a;
+  --terminal-yellow: #e0af68;
+  --terminal-red: #f7768e;
+  --terminal-purple: #bb9af7;
+  
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color-scheme: dark;
+}
+
+/* Light theme - more specific selectors */
+html.light,
+html.light body,
+.light {
+  --terminal-bg: #f5f5f5 !important;
+  --terminal-surface: #ffffff !important;
+  --terminal-border: #e0e0e0 !important;
+  --terminal-text: #1a1a2e !important;
+  --terminal-accent: #2563eb !important;
+  --terminal-green: #16a34a !important;
+  --terminal-yellow: #ca8a04 !important;
+  --terminal-red: #dc2626 !important;
+  --terminal-purple: #9333ea !important;
+  
+  color-scheme: light !important;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: var(--terminal-bg);
+  color: var(--terminal-text);
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #1a1b26;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #414868;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #565f89;
+}
+
+/* Asciinema player customization */
+.asciinema-player-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.asciinema-player-wrapper .ap-wrapper {
+  border-radius: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Ensure player takes full size */
+.asciinema-player-wrapper > div {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.asciinema-player-wrapper .ap-player {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Timestamp marker styles */
+.timestamp-marker {
+  @apply absolute h-full w-1 bg-terminal-accent cursor-pointer transition-all duration-200;
+}
+
+.timestamp-marker:hover {
+  @apply w-2 bg-terminal-purple;
+}
+
+.timestamp-range {
+  @apply absolute h-full bg-terminal-accent/20 border-l-2 border-r-2 border-terminal-accent cursor-pointer;
+}
+
+/* Animation utilities */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 5px rgba(122, 162, 247, 0.5); }
+  50% { box-shadow: 0 0 20px rgba(122, 162, 247, 0.8); }
+}
+
+.pulse-glow {
+  animation: pulse-glow 2s infinite;
+}
