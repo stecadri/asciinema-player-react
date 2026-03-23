@@ -2,6 +2,10 @@
 
 A modern React + Vite web application for browsing and playing asciinema terminal recordings with advanced features like starring, commenting, timestamp marking, renaming, and theme support.
 
+## Demo
+
+https://github.com/scadri240_comcast/asciinema-player-react/raw/main/demo/screencast.mov
+
 ## Features
 
 - 📂 **Browse Logs** - View all `.cast` and asciinema-format `.log` files from `~/logs/terminal_logs`
