@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { 
   Play, Pause, SkipBack, SkipForward,
   Maximize2, Settings, Star, MessageSquare, Share2, Flag,
-  X, Plus, Trash2, Clock, AlertCircle, Loader2
+  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye
 } from 'lucide-react'
 import useStore from '../store/useStore'
 import { formatTimestamp, formatDuration, formatDate, parseTimestamp, generateShareData } from '../utils/logParser'
@@ -30,11 +30,12 @@ export default function Player({ log, onBack }) {
   const shownCommentsRef = useRef(new Set()) // Track which comments have already been shown
   
   const { 
-    toggleStar, addComment, deleteComment, addMarker, deleteMarker, getLogMetadata 
+    toggleStar, toggleHidden, addComment, deleteComment, addMarker, deleteMarker, getLogMetadata 
   } = useStore()
   
   const metadata = getLogMetadata(log?.filename)
   const isStarred = metadata.starred
+  const isHidden = metadata.hidden
   const comments = metadata.comments || []
   const markers = metadata.markers || []
   
@@ -328,6 +329,15 @@ export default function Player({ log, onBack }) {
             title={isStarred ? 'Unstar' : 'Star'}
           >
             <Star className={`w-5 h-5 ${isStarred ? 'fill-terminal-yellow' : ''}`} />
+          </button>
+          <button
+            onClick={() => toggleHidden(log.filename)}
+            className={`p-2 rounded-lg transition-colors ${
+              isHidden ? 'text-terminal-text/50 bg-terminal-bg' : 'hover:bg-terminal-bg'
+            }`}
+            title={isHidden ? 'Unhide' : 'Hide'}
+          >
+            {isHidden ? <Eye className="w-5 h-5" /> : <EyeOff className="w-5 h-5" />}
           </button>
           <button
             onClick={() => setShowComments(!showComments)}

@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Search, Star, Clock, Calendar, Terminal, Folder, ChevronDown, Filter, Pencil, Check, X } from 'lucide-react'
+import { Search, Star, Clock, Calendar, Terminal, Folder, ChevronDown, Filter, Pencil, Check, X, EyeOff } from 'lucide-react'
 import useStore from '../store/useStore'
 import { formatDuration, formatDate } from '../utils/logParser'
 
@@ -7,6 +7,7 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
   const [searchQuery, setSearchQuery] = useState('')
   const [sortBy, setSortBy] = useState('date') // date, duration, name
   const [filterStarred, setFilterStarred] = useState(false)
+  const [showHidden, setShowHidden] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [editingFilename, setEditingFilename] = useState(null)
   const [editingTitle, setEditingTitle] = useState('')
@@ -30,6 +31,11 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
       result = result.filter(log => logMetadata[log.filename]?.starred)
     }
     
+    // Filter hidden (hidden by default unless showHidden is true)
+    if (!showHidden) {
+      result = result.filter(log => !logMetadata[log.filename]?.hidden)
+    }
+    
     // Sort
     result = [...result].sort((a, b) => {
       switch (sortBy) {
@@ -45,7 +51,7 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
     })
     
     return result
-  }, [logs, searchQuery, sortBy, filterStarred, logMetadata])
+  }, [logs, searchQuery, sortBy, filterStarred, showHidden, logMetadata])
   
   return (
     <div className="h-full flex flex-col bg-terminal-surface border-r border-terminal-border">
@@ -106,6 +112,18 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
                 <Star className={`w-3 h-3 ${filterStarred ? 'fill-terminal-yellow' : ''}`} />
                 Starred
               </button>
+              
+              {/* Show Hidden filter */}
+              <button
+                onClick={() => setShowHidden(!showHidden)}
+                className={`flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors
+                          ${showHidden 
+                            ? 'bg-terminal-text/20 border-terminal-text/50 text-terminal-text' 
+                            : 'border-terminal-border hover:border-terminal-accent'}`}
+              >
+                <EyeOff className="w-3 h-3" />
+                Show Hidden
+              </button>
             </div>
           </div>
         )}
@@ -120,7 +138,7 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
         ) : filteredLogs.length === 0 ? (
           <div className="p-4 text-center text-terminal-text/50">
             <Folder className="w-12 h-12 mx-auto mb-2 opacity-50" />
-            <p>{searchQuery || filterStarred ? 'No matching logs found' : 'No logs found'}</p>
+            <p>{searchQuery || filterStarred || showHidden ? 'No matching logs found' : 'No logs found'}</p>
             <p className="text-xs mt-1">Place .cast files in ~/logs/terminal_logs</p>
           </div>
         ) : (
@@ -162,6 +180,9 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
                       <div className="flex items-center gap-2">
                         {meta.starred && (
                           <Star className="w-3 h-3 fill-terminal-yellow text-terminal-yellow flex-shrink-0" />
+                        )}
+                        {meta.hidden && (
+                          <EyeOff className="w-3 h-3 text-terminal-text/40 flex-shrink-0" />
                         )}
                         
                         {isEditing ? (
@@ -267,6 +288,7 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
       <div className="p-3 border-t border-terminal-border text-xs text-terminal-text/50">
         {filteredLogs.length} log{filteredLogs.length !== 1 ? 's' : ''}
         {filterStarred && ` (starred only)`}
+        {showHidden && ` (showing hidden)`}
       </div>
     </div>
   )

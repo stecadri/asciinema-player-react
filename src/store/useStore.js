@@ -56,6 +56,21 @@ const useStore = create(
         }
       }),
       
+      // Hide a log
+      toggleHidden: (filename) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              hidden: !metadata.hidden,
+              hiddenAt: !metadata.hidden ? new Date().toISOString() : null
+            }
+          }
+        }
+      }),
+      
       // Add a comment
       addComment: (filename, comment) => set((state) => {
         const metadata = state.logMetadata[filename] || {}
