@@ -516,7 +516,7 @@ export default function Player({ log, onBack }) {
           
           {/* Controls - sticky bottom */}
           <div className="flex-shrink-0 bg-terminal-surface border-t border-terminal-border">
-            {/* Progress bar with markers */}
+            {/* Progress bar with markers and comments */}
             <div className="px-4 pt-3 pb-2">
               <div 
                 className="relative h-1.5 bg-terminal-bg rounded-full cursor-pointer group"
@@ -528,23 +528,46 @@ export default function Player({ log, onBack }) {
                   style={{ width: `${progress}%` }}
                 />
                 
-                {/* Markers on progress bar */}
-                {markers.map((marker) => {
-                  const markerPos = (marker.startTime / duration) * 100
-                  const markerWidth = marker.endTime 
-                    ? ((marker.endTime - marker.startTime) / duration) * 100 
-                    : 0.5
-                  
+                {/* Comments on progress bar (purple dots) */}
+                {comments.map((comment) => {
+                  const commentPos = (comment.timestamp / duration) * 100
                   return (
                     <div
+                      key={comment.id}
+                      className="absolute top-1/2 -translate-y-1/2 w-2 h-2 bg-purple-500 rounded-full cursor-pointer 
+                               hover:scale-150 transition-transform z-10 group/comment"
+                      style={{ left: `${commentPos}%`, transform: 'translateX(-50%) translateY(-50%)' }}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        seek(comment.timestamp)
+                      }}
+                      title={comment.text}
+                    >
+                      <div className="opacity-0 group-hover/comment:opacity-100 absolute -top-8 left-1/2 -translate-x-1/2 
+                                    bg-terminal-bg px-2 py-1 rounded text-xs whitespace-nowrap z-20 max-w-48 truncate
+                                    border border-purple-500/30">
+                        {comment.text}
+                      </div>
+                    </div>
+                  )
+                })}
+                
+                {/* Markers on progress bar (green dots/ranges) */}
+                {markers.map((marker) => {
+                  const markerPos = (marker.startTime / duration) * 100
+                  const isRange = !!marker.endTime
+                  const markerWidth = isRange 
+                    ? ((marker.endTime - marker.startTime) / duration) * 100 
+                    : 0
+                  
+                  return isRange ? (
+                    // Range marker - green bar
+                    <div
                       key={marker.id}
-                      className={`absolute top-0 h-full cursor-pointer group/marker ${
-                        marker.endTime ? 'bg-terminal-green/30 border-l-2 border-terminal-green' : ''
-                      }`}
+                      className="absolute top-0 h-full cursor-pointer group/marker bg-emerald-500/30 border-l-2 border-r border-emerald-500"
                       style={{
                         left: `${markerPos}%`,
-                        width: marker.endTime ? `${markerWidth}%` : '4px',
-                        backgroundColor: marker.endTime ? undefined : marker.color || '#9ece6a'
+                        width: `${Math.max(markerWidth, 0.5)}%`,
                       }}
                       onClick={(e) => {
                         e.stopPropagation()
@@ -553,7 +576,27 @@ export default function Player({ log, onBack }) {
                       title={marker.label}
                     >
                       <div className="opacity-0 group-hover/marker:opacity-100 absolute -top-8 left-1/2 -translate-x-1/2 
-                                    bg-terminal-bg px-2 py-1 rounded text-xs whitespace-nowrap z-10">
+                                    bg-terminal-bg px-2 py-1 rounded text-xs whitespace-nowrap z-20
+                                    border border-emerald-500/30">
+                        {marker.label}
+                      </div>
+                    </div>
+                  ) : (
+                    // Point marker - green dot
+                    <div
+                      key={marker.id}
+                      className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-emerald-500 rounded-full cursor-pointer 
+                               hover:scale-150 transition-transform z-10 group/marker border border-emerald-300"
+                      style={{ left: `${markerPos}%`, transform: 'translateX(-50%) translateY(-50%)' }}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        seek(marker.startTime)
+                      }}
+                      title={marker.label}
+                    >
+                      <div className="opacity-0 group-hover/marker:opacity-100 absolute -top-8 left-1/2 -translate-x-1/2 
+                                    bg-terminal-bg px-2 py-1 rounded text-xs whitespace-nowrap z-20
+                                    border border-emerald-500/30">
                         {marker.label}
                       </div>
                     </div>
