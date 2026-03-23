@@ -296,7 +296,7 @@ export default function Player({ log, onBack }) {
           >
             <MessageSquare className="w-5 h-5" />
             {comments.length > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-terminal-purple text-[10px] rounded-full flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-terminal-purple text-white text-[10px] font-bold rounded-full flex items-center justify-center">
                 {comments.length}
               </span>
             )}
@@ -310,7 +310,7 @@ export default function Player({ log, onBack }) {
           >
             <Flag className="w-5 h-5" />
             {markers.length > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-terminal-green text-[10px] rounded-full flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-terminal-green text-white text-[10px] font-bold rounded-full flex items-center justify-center">
                 {markers.length}
               </span>
             )}
