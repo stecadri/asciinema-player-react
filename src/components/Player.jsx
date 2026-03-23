@@ -2,10 +2,36 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { 
   Play, Pause, SkipBack, SkipForward,
   Maximize2, Settings, Star, MessageSquare, Share2, Flag,
-  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye
+  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye, Tag
 } from 'lucide-react'
 import useStore from '../store/useStore'
 import { formatTimestamp, formatDuration, formatDate, parseTimestamp, generateShareData } from '../utils/logParser'
+
+// Color palette for tags - vibrant, accessible colors
+const TAG_COLORS = [
+  { bg: 'bg-rose-500/20', text: 'text-rose-400', border: 'border-rose-500/30' },
+  { bg: 'bg-orange-500/20', text: 'text-orange-400', border: 'border-orange-500/30' },
+  { bg: 'bg-amber-500/20', text: 'text-amber-400', border: 'border-amber-500/30' },
+  { bg: 'bg-lime-500/20', text: 'text-lime-400', border: 'border-lime-500/30' },
+  { bg: 'bg-emerald-500/20', text: 'text-emerald-400', border: 'border-emerald-500/30' },
+  { bg: 'bg-teal-500/20', text: 'text-teal-400', border: 'border-teal-500/30' },
+  { bg: 'bg-cyan-500/20', text: 'text-cyan-400', border: 'border-cyan-500/30' },
+  { bg: 'bg-sky-500/20', text: 'text-sky-400', border: 'border-sky-500/30' },
+  { bg: 'bg-blue-500/20', text: 'text-blue-400', border: 'border-blue-500/30' },
+  { bg: 'bg-indigo-500/20', text: 'text-indigo-400', border: 'border-indigo-500/30' },
+  { bg: 'bg-violet-500/20', text: 'text-violet-400', border: 'border-violet-500/30' },
+  { bg: 'bg-purple-500/20', text: 'text-purple-400', border: 'border-purple-500/30' },
+  { bg: 'bg-fuchsia-500/20', text: 'text-fuchsia-400', border: 'border-fuchsia-500/30' },
+  { bg: 'bg-pink-500/20', text: 'text-pink-400', border: 'border-pink-500/30' },
+]
+
+function getTagColor(tag) {
+  let hash = 0
+  for (let i = 0; i < tag.length; i++) {
+    hash = tag.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  return TAG_COLORS[Math.abs(hash) % TAG_COLORS.length]
+}
 
 export default function Player({ log, onBack }) {
   const playerRef = useRef(null)
@@ -28,9 +54,11 @@ export default function Player({ log, onBack }) {
   const [error, setError] = useState(null)
   const [visibleBubbles, setVisibleBubbles] = useState([]) // Comments shown as floating bubbles
   const shownCommentsRef = useRef(new Set()) // Track which comments have already been shown
+  const [showTags, setShowTags] = useState(false)
+  const [newTag, setNewTag] = useState('')
   
   const { 
-    toggleStar, toggleHidden, addComment, deleteComment, addMarker, deleteMarker, getLogMetadata 
+    toggleStar, toggleHidden, addComment, deleteComment, addMarker, deleteMarker, addTag, removeTag, getLogMetadata 
   } = useStore()
   
   const metadata = getLogMetadata(log?.filename)
@@ -38,6 +66,7 @@ export default function Player({ log, onBack }) {
   const isHidden = metadata.hidden
   const comments = metadata.comments || []
   const markers = metadata.markers || []
+  const tags = metadata.tags || []
   
   // Reset shown comments when log changes
   useEffect(() => {
@@ -368,6 +397,25 @@ export default function Player({ log, onBack }) {
             )}
           </button>
           <button
+            onClick={() => {
+              setShowTags(!showTags)
+              setShowComments(false)
+              setShowMarkers(false)
+              setShowSettings(false)
+            }}
+            className={`p-2 rounded-lg transition-colors relative ${
+              showTags ? 'bg-terminal-bg text-terminal-accent' : 'hover:bg-terminal-bg'
+            }`}
+            title="Tags"
+          >
+            <Tag className="w-5 h-5" />
+            {tags.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-terminal-accent text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                {tags.length}
+              </span>
+            )}
+          </button>
+          <button
             onClick={handleShare}
             className="p-2 hover:bg-terminal-bg rounded-lg transition-colors"
             title="Share"
@@ -385,8 +433,23 @@ export default function Player({ log, onBack }) {
           </button>
         </div>
         
-        <div className="text-sm text-terminal-text/60">
-          {metadata.customTitle || log.title || log.filename} • {formatDate(log.recordedAt)}{duration > 0 ? ` • ${formatDuration(duration)}` : ''}
+        <div className="flex items-center gap-2 text-sm text-terminal-text/60 flex-wrap">
+          <span>{metadata.customTitle || log.title || log.filename} • {formatDate(log.recordedAt)}{duration > 0 ? ` • ${formatDuration(duration)}` : ''}</span>
+          {tags.length > 0 && (
+            <div className="flex gap-1 flex-wrap">
+              {tags.map((tag) => {
+                const color = getTagColor(tag)
+                return (
+                  <span
+                    key={tag}
+                    className={`px-2 py-0.5 text-xs font-medium rounded-full border ${color.bg} ${color.text} ${color.border}`}
+                  >
+                    {tag}
+                  </span>
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
       
@@ -570,7 +633,7 @@ export default function Player({ log, onBack }) {
         </div>
         
         {/* Side panels */}
-        {(showComments || showMarkers || showSettings) && (
+        {(showComments || showMarkers || showTags || showSettings) && (
           <div className="w-80 border-l border-terminal-border flex flex-col bg-terminal-surface overflow-hidden">
             {/* Comments panel */}
             {showComments && (
@@ -756,8 +819,80 @@ export default function Player({ log, onBack }) {
               </div>
             )}
             
+            {/* Tags panel */}
+            {showTags && !showComments && !showMarkers && (
+              <div className="flex-1 flex flex-col overflow-hidden">
+                <div className="p-3 border-b border-terminal-border flex items-center justify-between">
+                  <h3 className="font-semibold">Tags</h3>
+                  <button onClick={() => setShowTags(false)}>
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                
+                {/* Add tag */}
+                <div className="p-3 border-b border-terminal-border">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Add a tag..."
+                      value={newTag}
+                      onChange={(e) => setNewTag(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newTag.trim()) {
+                          addTag(log.filename, newTag.trim())
+                          setNewTag('')
+                        }
+                      }}
+                      className="flex-1 px-2 py-1 text-sm bg-terminal-bg border border-terminal-border rounded
+                               focus:outline-none focus:border-terminal-accent"
+                    />
+                    <button
+                      onClick={() => {
+                        if (newTag.trim()) {
+                          addTag(log.filename, newTag.trim())
+                          setNewTag('')
+                        }
+                      }}
+                      className="p-1 bg-terminal-green text-terminal-bg rounded"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+                
+                {/* Tags list */}
+                <div className="flex-1 overflow-y-auto p-3">
+                  {tags.length === 0 ? (
+                    <p className="text-center text-terminal-text/50 text-sm py-4">
+                      No tags yet
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {tags.map((tag) => {
+                        const color = getTagColor(tag)
+                        return (
+                          <span
+                            key={tag}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-sm font-medium ${color.bg} ${color.text} ${color.border}`}
+                          >
+                            {tag}
+                            <button
+                              onClick={() => removeTag(log.filename, tag)}
+                              className="hover:opacity-60 transition-opacity"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            
             {/* Settings panel */}
-            {showSettings && !showComments && !showMarkers && (
+            {showSettings && !showComments && !showMarkers && !showTags && (
               <div className="p-3">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-semibold">Settings</h3>

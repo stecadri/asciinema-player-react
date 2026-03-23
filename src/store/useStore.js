@@ -166,10 +166,52 @@ const useStore = create(
         }
       }),
       
+      // Add a tag
+      addTag: (filename, tag) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        const tags = metadata.tags || []
+        const normalizedTag = tag.trim().toLowerCase()
+        if (!normalizedTag || tags.includes(normalizedTag)) return state
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              tags: [...tags, normalizedTag]
+            }
+          }
+        }
+      }),
+      
+      // Remove a tag
+      removeTag: (filename, tag) => set((state) => {
+        const metadata = state.logMetadata[filename] || {}
+        const tags = (metadata.tags || []).filter(t => t !== tag)
+        return {
+          logMetadata: {
+            ...state.logMetadata,
+            [filename]: {
+              ...metadata,
+              tags
+            }
+          }
+        }
+      }),
+      
+      // Get all unique tags across all logs
+      getAllTags: () => {
+        const state = get()
+        const allTags = new Set()
+        Object.values(state.logMetadata).forEach(meta => {
+          (meta.tags || []).forEach(tag => allTags.add(tag))
+        })
+        return Array.from(allTags).sort()
+      },
+      
       // Get metadata for a specific log
       getLogMetadata: (filename) => {
         const state = get()
-        return state.logMetadata[filename] || { starred: false, comments: [], markers: [] }
+        return state.logMetadata[filename] || { starred: false, comments: [], markers: [], tags: [] }
       },
       
       // Get all starred logs

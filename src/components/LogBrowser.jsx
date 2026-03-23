@@ -1,18 +1,46 @@
 import { useState, useMemo } from 'react'
-import { Search, Star, Clock, Calendar, Terminal, Folder, ChevronDown, Filter, Pencil, Check, X, EyeOff } from 'lucide-react'
+import { Search, Star, Clock, Calendar, Terminal, Folder, ChevronDown, Filter, Pencil, Check, X, EyeOff, Tag } from 'lucide-react'
 import useStore from '../store/useStore'
 import { formatDuration, formatDate } from '../utils/logParser'
 
+// Color palette for tags - vibrant, accessible colors
+const TAG_COLORS = [
+  { bg: 'bg-rose-500/20', text: 'text-rose-400', border: 'border-rose-500/30' },
+  { bg: 'bg-orange-500/20', text: 'text-orange-400', border: 'border-orange-500/30' },
+  { bg: 'bg-amber-500/20', text: 'text-amber-400', border: 'border-amber-500/30' },
+  { bg: 'bg-lime-500/20', text: 'text-lime-400', border: 'border-lime-500/30' },
+  { bg: 'bg-emerald-500/20', text: 'text-emerald-400', border: 'border-emerald-500/30' },
+  { bg: 'bg-teal-500/20', text: 'text-teal-400', border: 'border-teal-500/30' },
+  { bg: 'bg-cyan-500/20', text: 'text-cyan-400', border: 'border-cyan-500/30' },
+  { bg: 'bg-sky-500/20', text: 'text-sky-400', border: 'border-sky-500/30' },
+  { bg: 'bg-blue-500/20', text: 'text-blue-400', border: 'border-blue-500/30' },
+  { bg: 'bg-indigo-500/20', text: 'text-indigo-400', border: 'border-indigo-500/30' },
+  { bg: 'bg-violet-500/20', text: 'text-violet-400', border: 'border-violet-500/30' },
+  { bg: 'bg-purple-500/20', text: 'text-purple-400', border: 'border-purple-500/30' },
+  { bg: 'bg-fuchsia-500/20', text: 'text-fuchsia-400', border: 'border-fuchsia-500/30' },
+  { bg: 'bg-pink-500/20', text: 'text-pink-400', border: 'border-pink-500/30' },
+]
+
+function getTagColor(tag) {
+  let hash = 0
+  for (let i = 0; i < tag.length; i++) {
+    hash = tag.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  return TAG_COLORS[Math.abs(hash) % TAG_COLORS.length]
+}
+
 export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }) {
   const [searchQuery, setSearchQuery] = useState('')
-  const [sortBy, setSortBy] = useState('date') // date, duration, name
+  const [sortBy, setSortBy] = useState('date') // date, duration, name, tags
   const [filterStarred, setFilterStarred] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [editingFilename, setEditingFilename] = useState(null)
   const [editingTitle, setEditingTitle] = useState('')
+  const [selectedTags, setSelectedTags] = useState([]) // Tags to filter by
   
-  const { logMetadata, renameLog } = useStore()
+  const { logMetadata, renameLog, getAllTags } = useStore()
+  const allTags = getAllTags()
   
   const filteredLogs = useMemo(() => {
     let result = logs
@@ -20,10 +48,13 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
     // Filter by search query
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
-      result = result.filter(log => 
-        log.filename.toLowerCase().includes(query) ||
-        (log.title && log.title.toLowerCase().includes(query))
-      )
+      result = result.filter(log => {
+        const meta = logMetadata[log.filename] || {}
+        const tags = meta.tags || []
+        return log.filename.toLowerCase().includes(query) ||
+          (log.title && log.title.toLowerCase().includes(query)) ||
+          tags.some(t => t.includes(query))
+      })
     }
     
     // Filter starred
@@ -36,6 +67,15 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
       result = result.filter(log => !logMetadata[log.filename]?.hidden)
     }
     
+    // Filter by selected tags
+    if (selectedTags.length > 0) {
+      result = result.filter(log => {
+        const meta = logMetadata[log.filename] || {}
+        const tags = meta.tags || []
+        return selectedTags.every(tag => tags.includes(tag))
+      })
+    }
+    
     // Sort
     result = [...result].sort((a, b) => {
       switch (sortBy) {
@@ -45,13 +85,17 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
           return (b.duration || 0) - (a.duration || 0)
         case 'name':
           return a.filename.localeCompare(b.filename)
+        case 'tags':
+          const tagsA = (logMetadata[a.filename]?.tags || []).length
+          const tagsB = (logMetadata[b.filename]?.tags || []).length
+          return tagsB - tagsA
         default:
           return 0
       }
     })
     
     return result
-  }, [logs, searchQuery, sortBy, filterStarred, showHidden, logMetadata])
+  }, [logs, searchQuery, sortBy, filterStarred, showHidden, selectedTags, logMetadata])
   
   return (
     <div className="h-full flex flex-col bg-terminal-surface border-r border-terminal-border">
@@ -99,6 +143,7 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
                 <option value="date">Sort by Date</option>
                 <option value="duration">Sort by Duration</option>
                 <option value="name">Sort by Name</option>
+                <option value="tags">Sort by Tags</option>
               </select>
               
               {/* Starred filter */}
@@ -125,6 +170,48 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
                 Show Hidden
               </button>
             </div>
+            
+            {/* Tag filters */}
+            {allTags.length > 0 && (
+              <div className="mt-2 pt-2 border-t border-terminal-border">
+                <div className="flex items-center gap-1 mb-1">
+                  <Tag className="w-3 h-3 text-terminal-text/50" />
+                  <span className="text-[10px] text-terminal-text/50">Filter by tags:</span>
+                  {selectedTags.length > 0 && (
+                    <button
+                      onClick={() => setSelectedTags([])}
+                      className="text-[10px] text-terminal-accent hover:underline ml-auto"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-1 flex-wrap">
+                  {allTags.map(tag => {
+                    const color = getTagColor(tag)
+                    const isSelected = selectedTags.includes(tag)
+                    return (
+                      <button
+                        key={tag}
+                        onClick={() => {
+                          setSelectedTags(prev =>
+                            prev.includes(tag)
+                              ? prev.filter(t => t !== tag)
+                              : [...prev, tag]
+                          )
+                        }}
+                        className={`px-2 py-0.5 text-[10px] font-medium rounded-full border transition-all
+                                  ${isSelected
+                                    ? `${color.bg} ${color.text} ${color.border} ring-1 ring-offset-1 ring-offset-terminal-surface ring-white/20`
+                                    : `${color.bg} ${color.text} ${color.border} opacity-60 hover:opacity-100`}`}
+                      >
+                        {tag}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -259,6 +346,23 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
                               {meta.markers.length} marker{meta.markers.length !== 1 ? 's' : ''}
                             </span>
                           )}
+                        </div>
+                      )}
+                      
+                      {/* Tags */}
+                      {meta.tags?.length > 0 && (
+                        <div className="flex gap-1 flex-wrap mt-1">
+                          {meta.tags.map(tag => {
+                            const color = getTagColor(tag)
+                            return (
+                              <span
+                                key={tag}
+                                className={`px-2 py-0.5 text-[10px] font-medium rounded-full border ${color.bg} ${color.text} ${color.border}`}
+                              >
+                                {tag}
+                              </span>
+                            )
+                          })}
                         </div>
                       )}
                     </div>
