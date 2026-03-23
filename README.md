@@ -4,7 +4,7 @@ A modern React + Vite web application for browsing and playing asciinema termina
 
 ## Demo
 
-https://github.com/scadri240_comcast/asciinema-player-react/raw/main/demo/screencast.mov
+![Demo](demo/screencast.gif)
 
 ## Features
 
