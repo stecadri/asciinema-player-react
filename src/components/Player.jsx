@@ -26,6 +26,8 @@ export default function Player({ log, onBack }) {
   const [markerMode, setMarkerMode] = useState('point') // point or range
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [visibleBubbles, setVisibleBubbles] = useState([]) // Comments shown as floating bubbles
+  const shownCommentsRef = useRef(new Set()) // Track which comments have already been shown
   
   const { 
     toggleStar, addComment, deleteComment, addMarker, deleteMarker, getLogMetadata 
@@ -35,6 +37,46 @@ export default function Player({ log, onBack }) {
   const isStarred = metadata.starred
   const comments = metadata.comments || []
   const markers = metadata.markers || []
+  
+  // Reset shown comments when log changes
+  useEffect(() => {
+    shownCommentsRef.current = new Set()
+    setVisibleBubbles([])
+  }, [log?.filename])
+  
+  // Show comment bubbles at their timestamps during playback
+  useEffect(() => {
+    if (!isPlaying) return
+    
+    comments.forEach(comment => {
+      // Show comment if we're within 1 second of its timestamp and haven't shown it yet
+      if (
+        currentTime >= comment.timestamp &&
+        currentTime < comment.timestamp + 1.0 &&
+        !shownCommentsRef.current.has(comment.id)
+      ) {
+        shownCommentsRef.current.add(comment.id)
+        const bubbleId = `${comment.id}-${Date.now()}`
+        setVisibleBubbles(prev => [...prev, { ...comment, bubbleId }])
+        
+        // Remove bubble after 4 seconds
+        setTimeout(() => {
+          setVisibleBubbles(prev => prev.filter(b => b.bubbleId !== bubbleId))
+        }, 4000)
+      }
+    })
+  }, [currentTime, comments, isPlaying])
+  
+  // Reset shown comments when seeking backwards
+  useEffect(() => {
+    // Clear the set of shown comments when user seeks to allow re-showing
+    const currentShown = shownCommentsRef.current
+    comments.forEach(comment => {
+      if (currentTime < comment.timestamp) {
+        currentShown.delete(comment.id)
+      }
+    })
+  }, [currentTime, comments])
   
   // Initialize player
   useEffect(() => {
@@ -341,7 +383,7 @@ export default function Player({ log, onBack }) {
       {/* Main content area */}
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* Player area */}
-        <div className="flex-1 flex flex-col min-h-0 min-w-0">
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 relative">
           {/* Asciinema player - fills available height */}
           <div className="flex-1 flex items-center justify-center overflow-hidden relative bg-black" style={{ minHeight: '200px' }}>
             {isLoading && (
@@ -371,6 +413,33 @@ export default function Player({ log, onBack }) {
               className="asciinema-player-wrapper absolute inset-0"
             />
           </div>
+          
+          {/* Floating comment bubbles - outside overflow-hidden container */}
+          {visibleBubbles.length > 0 && (
+            <div className="absolute bottom-32 left-4 right-4 flex flex-col gap-2 z-50">
+              {visibleBubbles.map((bubble, index) => (
+                <div
+                  key={bubble.bubbleId}
+                  onClick={() => setShowComments(true)}
+                  className="animate-fade-in-out bg-gray-900/95 dark:bg-gray-900/95 backdrop-blur-sm border border-gray-700 
+                           rounded-lg px-4 py-2 shadow-lg max-w-md cursor-pointer hover:bg-gray-800/95 transition-colors"
+                  style={{
+                    animationDelay: `${index * 100}ms`
+                  }}
+                >
+                  <div className="flex items-start gap-2">
+                    <MessageSquare className="w-4 h-4 text-purple-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm text-white">{bubble.text}</p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        at {formatTimestamp(bubble.timestamp)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           
           {/* Controls - sticky bottom */}
           <div className="flex-shrink-0 bg-terminal-surface border-t border-terminal-border">
