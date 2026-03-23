@@ -242,12 +242,19 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
                       )}
                     </div>
                     
-                    {/* Terminal dimensions badge */}
-                    {log.width && (
-                      <span className="text-[10px] px-1.5 py-0.5 bg-terminal-bg rounded text-terminal-text/50 flex-shrink-0">
-                        {log.width}×{log.height}
-                      </span>
-                    )}
+                    {/* Terminal dimensions and duration badge */}
+                    <div className="flex gap-1 flex-shrink-0">
+                      {log.width && (
+                        <span className="text-[10px] px-1.5 py-0.5 bg-terminal-bg rounded text-terminal-text/50">
+                          {log.width}×{log.height}
+                        </span>
+                      )}
+                      {log.duration > 0 && (
+                        <span className="text-[10px] px-1.5 py-0.5 bg-terminal-bg rounded text-terminal-text/50">
+                          {formatDuration(log.duration)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               )

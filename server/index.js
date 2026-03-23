@@ -1,10 +1,9 @@
 import express from 'express'
 import cors from 'cors'
 import { promises as fs } from 'fs'
+import { createReadStream } from 'fs'
 import path from 'path'
 import os from 'os'
-import { createReadStream } from 'fs'
-import readline from 'readline'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -12,31 +11,27 @@ const PORT = process.env.PORT || 3001
 // Configure log directory
 const LOG_DIR = path.join(os.homedir(), 'logs', 'terminal_logs')
 
-// Maximum file size to process (500MB)
-const MAX_FILE_SIZE = 500 * 1024 * 1024
+// Maximum file size to process (1GB)
+const MAX_FILE_SIZE = 1024 * 1024 * 1024
 
 app.use(cors())
 app.use(express.json())
 
 // Read just the first line of a file (memory efficient for large files)
 async function readFirstLine(filePath) {
-  return new Promise((resolve, reject) => {
-    const stream = createReadStream(filePath, { encoding: 'utf8' })
-    const rl = readline.createInterface({ input: stream })
+  const handle = await fs.open(filePath, 'r')
+  try {
+    // Read first 16KB - enough for any JSON header
+    const buffer = Buffer.alloc(16384)
+    const { bytesRead } = await handle.read(buffer, 0, 16384, 0)
+    if (bytesRead === 0) return null
     
-    rl.on('line', (line) => {
-      rl.close()
-      stream.destroy()
-      resolve(line)
-    })
-    
-    rl.on('error', reject)
-    stream.on('error', reject)
-    
-    rl.on('close', () => {
-      resolve(null)
-    })
-  })
+    const content = buffer.toString('utf8', 0, bytesRead)
+    const newlineIndex = content.indexOf('\n')
+    return newlineIndex >= 0 ? content.substring(0, newlineIndex) : content
+  } finally {
+    await handle.close()
+  }
 }
 
 // Check if a file is in asciinema format by reading first line only

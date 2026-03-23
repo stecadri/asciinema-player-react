@@ -334,7 +334,7 @@ export default function Player({ log, onBack }) {
         </div>
         
         <div className="text-sm text-terminal-text/60">
-          {metadata.customTitle || log.title || log.filename} • {formatDate(log.recordedAt)} • {formatDuration(log.duration)}
+          {metadata.customTitle || log.title || log.filename} • {formatDate(log.recordedAt)}{duration > 0 ? ` • ${formatDuration(duration)}` : ''}
         </div>
       </div>
       
@@ -601,7 +601,7 @@ export default function Player({ log, onBack }) {
                       placeholder="Start (mm:ss)"
                       value={newMarkerStart}
                       onChange={(e) => setNewMarkerStart(e.target.value)}
-                      className="flex-1 px-2 py-1 text-sm bg-terminal-bg border border-terminal-border rounded
+                      className="flex-1 min-w-0 px-2 py-1 text-sm bg-terminal-bg border border-terminal-border rounded
                                focus:outline-none focus:border-terminal-accent"
                     />
                     {markerMode === 'range' && (
@@ -610,7 +610,7 @@ export default function Player({ log, onBack }) {
                         placeholder="End"
                         value={newMarkerEnd}
                         onChange={(e) => setNewMarkerEnd(e.target.value)}
-                        className="flex-1 px-2 py-1 text-sm bg-terminal-bg border border-terminal-border rounded
+                        className="flex-1 min-w-0 px-2 py-1 text-sm bg-terminal-bg border border-terminal-border rounded
                                  focus:outline-none focus:border-terminal-accent"
                       />
                     )}
