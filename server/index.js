@@ -183,6 +183,114 @@ app.get('/api/logs/:filename', async (req, res) => {
   }
 })
 
+// Extract commands from a cast file by parsing input events
+app.get('/api/logs/:filename/commands', async (req, res) => {
+  try {
+    const filename = req.params.filename
+    const filePath = path.join(LOG_DIR, filename)
+    
+    // Security check
+    const resolvedPath = path.resolve(filePath)
+    if (!resolvedPath.startsWith(path.resolve(LOG_DIR))) {
+      return res.status(403).json({ error: 'Access denied' })
+    }
+    
+    // Check file exists and size
+    const stats = await fs.stat(filePath)
+    if (!stats.isFile()) {
+      return res.status(404).json({ error: 'File not found' })
+    }
+    if (stats.size > MAX_FILE_SIZE) {
+      return res.status(413).json({ error: 'File too large' })
+    }
+    
+    // Read and parse the cast file
+    const content = await fs.readFile(filePath, 'utf-8')
+    const lines = content.split('\n').filter(l => l.trim())
+    
+    if (lines.length === 0) {
+      return res.json({ commands: [] })
+    }
+    
+    // Skip header line
+    const events = lines.slice(1)
+    
+    const commands = []
+    let inputBuffer = ''
+    let commandStartTime = 0
+    let hasInputEvents = false
+    
+    for (const eventLine of events) {
+      try {
+        const event = JSON.parse(eventLine)
+        const [timestamp, eventType, data] = event
+        
+        // Look for input events ("i" type) - these are what the user typed
+        if (eventType === 'i') {
+          hasInputEvents = true
+          
+          // Track when command started
+          if (inputBuffer === '') {
+            commandStartTime = timestamp
+          }
+          
+          for (const char of data) {
+            if (char === '\r' || char === '\n') {
+              // Enter pressed - command complete
+              const cmd = inputBuffer.trim()
+              if (cmd && cmd.length > 0 && cmd.length < 1000) {
+                // Filter out single control characters, arrows, etc.
+                // but keep real commands
+                const isControlOnly = /^[\x00-\x1f\x7f]+$/.test(cmd)
+                if (!isControlOnly) {
+                  commands.push({
+                    id: `cmd-${commands.length}`,
+                    timestamp: commandStartTime,
+                    command: cmd
+                  })
+                }
+              }
+              inputBuffer = ''
+            } else if (char === '\x7f' || char === '\b') {
+              // Backspace - remove last character
+              inputBuffer = inputBuffer.slice(0, -1)
+            } else if (char === '\x03') {
+              // Ctrl+C - clear current input
+              inputBuffer = ''
+            } else if (char === '\x15') {
+              // Ctrl+U - clear line
+              inputBuffer = ''
+            } else if (char === '\x17') {
+              // Ctrl+W - delete word
+              inputBuffer = inputBuffer.replace(/\S+\s*$/, '')
+            } else if (char >= ' ' || char === '\t') {
+              // Regular printable character or tab
+              inputBuffer += char
+            }
+            // Ignore other control characters (arrows, escape sequences, etc.)
+          }
+        }
+      } catch {
+        // Skip malformed event lines
+      }
+    }
+    
+    // If no input events found, the recording might only have output events
+    // In that case, return empty - we can't reliably extract commands
+    if (!hasInputEvents) {
+      return res.json({ 
+        commands: [],
+        note: 'Recording does not contain input events. Enable stdin recording with: asciinema rec --stdin'
+      })
+    }
+    
+    res.json({ commands })
+  } catch (error) {
+    console.error('Error extracting commands:', error)
+    res.status(500).json({ error: error.message })
+  }
+})
+
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', logDir: LOG_DIR })

@@ -91,6 +91,19 @@ body {
   height: 100% !important;
 }
 
+/* Hide asciinema player's built-in start overlay and play button */
+.asciinema-player-wrapper .ap-start-button,
+.asciinema-player-wrapper .ap-overlay,
+.asciinema-player-wrapper .ap-start,
+.asciinema-player-wrapper .ap-play-button,
+.asciinema-player-wrapper [class*="StartOverlay"],
+.asciinema-player-wrapper [class*="start-overlay"],
+.asciinema-player-wrapper .start-prompt {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 /* Timestamp marker styles */
 .timestamp-marker {
   @apply absolute h-full w-1 bg-terminal-accent cursor-pointer transition-all duration-200;

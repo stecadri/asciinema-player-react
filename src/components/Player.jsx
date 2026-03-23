@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { 
   Play, Pause, SkipBack, SkipForward,
   Maximize2, Settings, Star, MessageSquare, Share2, Flag,
-  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye, Tag
+  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye, Tag, Terminal, Copy, Check
 } from 'lucide-react'
 import useStore from '../store/useStore'
 import { formatTimestamp, formatDuration, formatDate, parseTimestamp, generateShareData } from '../utils/logParser'
@@ -56,6 +56,11 @@ export default function Player({ log, onBack }) {
   const shownCommentsRef = useRef(new Set()) // Track which comments have already been shown
   const [showTags, setShowTags] = useState(false)
   const [newTag, setNewTag] = useState('')
+  const [showCommands, setShowCommands] = useState(false)
+  const [commands, setCommands] = useState([])
+  const [commandsLoading, setCommandsLoading] = useState(false)
+  const [commandsNote, setCommandsNote] = useState(null)
+  const [copiedCommandId, setCopiedCommandId] = useState(null)
   
   const { 
     toggleStar, toggleHidden, addComment, deleteComment, addMarker, deleteMarker, addTag, removeTag, getLogMetadata 
@@ -72,6 +77,31 @@ export default function Player({ log, onBack }) {
   useEffect(() => {
     shownCommentsRef.current = new Set()
     setVisibleBubbles([])
+  }, [log?.filename])
+  
+  // Fetch commands when log changes
+  useEffect(() => {
+    if (!log?.filename) return
+    
+    const fetchCommands = async () => {
+      setCommandsLoading(true)
+      setCommandsNote(null)
+      try {
+        const response = await fetch(`http://localhost:3001/api/logs/${encodeURIComponent(log.filename)}/commands`)
+        if (response.ok) {
+          const data = await response.json()
+          setCommands(data.commands || [])
+          setCommandsNote(data.note || null)
+        }
+      } catch (err) {
+        console.error('Failed to fetch commands:', err)
+        setCommands([])
+      } finally {
+        setCommandsLoading(false)
+      }
+    }
+    
+    fetchCommands()
   }, [log?.filename])
   
   // Show comment bubbles at their timestamps during playback
@@ -369,7 +399,13 @@ export default function Player({ log, onBack }) {
             {isHidden ? <Eye className="w-5 h-5" /> : <EyeOff className="w-5 h-5" />}
           </button>
           <button
-            onClick={() => setShowComments(!showComments)}
+            onClick={() => {
+              setShowComments(!showComments)
+              setShowMarkers(false)
+              setShowTags(false)
+              setShowCommands(false)
+              setShowSettings(false)
+            }}
             className={`p-2 rounded-lg transition-colors relative ${
               showComments ? 'bg-terminal-bg text-terminal-accent' : 'hover:bg-terminal-bg'
             }`}
@@ -383,7 +419,13 @@ export default function Player({ log, onBack }) {
             )}
           </button>
           <button
-            onClick={() => setShowMarkers(!showMarkers)}
+            onClick={() => {
+              setShowMarkers(!showMarkers)
+              setShowComments(false)
+              setShowTags(false)
+              setShowCommands(false)
+              setShowSettings(false)
+            }}
             className={`p-2 rounded-lg transition-colors relative ${
               showMarkers ? 'bg-terminal-bg text-terminal-accent' : 'hover:bg-terminal-bg'
             }`}
@@ -401,6 +443,7 @@ export default function Player({ log, onBack }) {
               setShowTags(!showTags)
               setShowComments(false)
               setShowMarkers(false)
+              setShowCommands(false)
               setShowSettings(false)
             }}
             className={`p-2 rounded-lg transition-colors relative ${
@@ -416,6 +459,26 @@ export default function Player({ log, onBack }) {
             )}
           </button>
           <button
+            onClick={() => {
+              setShowCommands(!showCommands)
+              setShowComments(false)
+              setShowMarkers(false)
+              setShowTags(false)
+              setShowSettings(false)
+            }}
+            className={`p-2 rounded-lg transition-colors relative ${
+              showCommands ? 'bg-terminal-bg text-terminal-accent' : 'hover:bg-terminal-bg'
+            }`}
+            title="Commands"
+          >
+            <Terminal className="w-5 h-5" />
+            {commands.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-terminal-cyan text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                {commands.length > 99 ? '99+' : commands.length}
+              </span>
+            )}
+          </button>
+          <button
             onClick={handleShare}
             className="p-2 hover:bg-terminal-bg rounded-lg transition-colors"
             title="Share"
@@ -423,7 +486,13 @@ export default function Player({ log, onBack }) {
             <Share2 className="w-5 h-5" />
           </button>
           <button
-            onClick={() => setShowSettings(!showSettings)}
+            onClick={() => {
+              setShowSettings(!showSettings)
+              setShowComments(false)
+              setShowMarkers(false)
+              setShowTags(false)
+              setShowCommands(false)
+            }}
             className={`p-2 rounded-lg transition-colors ${
               showSettings ? 'bg-terminal-bg text-terminal-accent' : 'hover:bg-terminal-bg'
             }`}
@@ -483,8 +552,27 @@ export default function Player({ log, onBack }) {
             {/* Player container - fills available space */}
             <div 
               ref={playerRef} 
-              className="asciinema-player-wrapper absolute inset-0"
+              className="asciinema-player-wrapper absolute inset-0 cursor-pointer"
+              onClick={togglePlay}
             />
+            
+            {/* Custom centered play button overlay */}
+            {!isPlaying && !isLoading && !error && (
+              <div 
+                className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+              >
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    togglePlay()
+                  }}
+                  className="pointer-events-auto p-6 bg-white/90 hover:bg-white dark:bg-gray-800/90 dark:hover:bg-gray-800 
+                           rounded-full shadow-2xl transform hover:scale-110 transition-all duration-200"
+                >
+                  <Play className="w-12 h-12 text-gray-900 dark:text-white ml-1" />
+                </button>
+              </div>
+            )}
           </div>
           
           {/* Floating comment bubbles - outside overflow-hidden container */}
@@ -676,7 +764,7 @@ export default function Player({ log, onBack }) {
         </div>
         
         {/* Side panels */}
-        {(showComments || showMarkers || showTags || showSettings) && (
+        {(showComments || showMarkers || showTags || showCommands || showSettings) && (
           <div className="w-80 border-l border-terminal-border flex flex-col bg-terminal-surface overflow-hidden">
             {/* Comments panel */}
             {showComments && (
@@ -934,8 +1022,90 @@ export default function Player({ log, onBack }) {
               </div>
             )}
             
+            {/* Commands panel */}
+            {showCommands && !showComments && !showMarkers && !showTags && (
+              <div className="flex-1 flex flex-col overflow-hidden">
+                <div className="p-3 border-b border-terminal-border flex items-center justify-between">
+                  <h3 className="font-semibold flex items-center gap-2">
+                    <Terminal className="w-4 h-4" />
+                    Commands
+                    {commands.length > 0 && (
+                      <span className="text-xs text-terminal-text/50">({commands.length})</span>
+                    )}
+                  </h3>
+                  <button onClick={() => setShowCommands(false)}>
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                
+                {/* Commands list */}
+                <div className="flex-1 overflow-y-auto">
+                  {commandsLoading ? (
+                    <div className="p-4 text-center">
+                      <Loader2 className="w-5 h-5 animate-spin mx-auto text-terminal-accent" />
+                      <p className="text-sm text-terminal-text/50 mt-2">Extracting commands...</p>
+                    </div>
+                  ) : commands.length === 0 ? (
+                    <div className="text-center text-terminal-text/50 text-sm py-4 px-3">
+                      <p>No commands detected</p>
+                      {commandsNote && (
+                        <p className="mt-2 text-xs">
+                          {commandsNote}
+                        </p>
+                      )}
+                      {!commandsNote && (
+                        <p className="mt-2 text-xs">
+                          To capture commands, record with:<br />
+                          <code className="text-terminal-cyan">asciinema rec --stdin</code>
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-terminal-border">
+                      {commands.map((cmd) => (
+                        <div
+                          key={cmd.id}
+                          className="p-3 hover:bg-terminal-bg/50 transition-colors group"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <code className="text-sm font-mono text-terminal-cyan break-all block">
+                                {cmd.command}
+                              </code>
+                              <button
+                                onClick={() => seek(cmd.timestamp)}
+                                className="text-xs text-terminal-text/50 hover:text-terminal-accent mt-1 flex items-center gap-1"
+                              >
+                                <Clock className="w-3 h-3" />
+                                {formatTimestamp(cmd.timestamp)}
+                              </button>
+                            </div>
+                            <button
+                              onClick={() => {
+                                navigator.clipboard.writeText(cmd.command)
+                                setCopiedCommandId(cmd.id)
+                                setTimeout(() => setCopiedCommandId(null), 2000)
+                              }}
+                              className="p-1.5 hover:bg-terminal-surface rounded opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                              title="Copy command"
+                            >
+                              {copiedCommandId === cmd.id ? (
+                                <Check className="w-4 h-4 text-terminal-green" />
+                              ) : (
+                                <Copy className="w-4 h-4" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            
             {/* Settings panel */}
-            {showSettings && !showComments && !showMarkers && !showTags && (
+            {showSettings && !showComments && !showMarkers && !showTags && !showCommands && (
               <div className="p-3">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-semibold">Settings</h3>
