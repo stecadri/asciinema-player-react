@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Search, Star, Clock, Calendar, Terminal, Folder, ChevronDown, Filter, Pencil, Check, X, EyeOff, Tag } from 'lucide-react'
+import { Search, Star, Clock, Calendar, Terminal, Folder, ChevronDown, Filter, Pencil, Check, X, EyeOff, Tag, FolderInput } from 'lucide-react'
 import useStore from '../store/useStore'
 import { formatDuration, formatDate } from '../utils/logParser'
 
@@ -38,12 +38,23 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
   const [editingFilename, setEditingFilename] = useState(null)
   const [editingTitle, setEditingTitle] = useState('')
   const [selectedTags, setSelectedTags] = useState([]) // Tags to filter by
+  const [sourceTab, setSourceTab] = useState('local') // 'local' or 'imports'
   
   const { logMetadata, renameLog, getAllTags } = useStore()
   const allTags = getAllTags()
   
+  // Count logs by source
+  const localCount = logs.filter(l => l.source === 'local' || !l.source).length
+  const importsCount = logs.filter(l => l.source === 'imports').length
+  
   const filteredLogs = useMemo(() => {
     let result = logs
+    
+    // Filter by source tab
+    result = result.filter(log => {
+      const logSource = log.source || 'local'
+      return logSource === sourceTab
+    })
     
     // Filter by search query
     if (searchQuery) {
@@ -95,10 +106,40 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
     })
     
     return result
-  }, [logs, searchQuery, sortBy, filterStarred, showHidden, selectedTags, logMetadata])
+  }, [logs, searchQuery, sortBy, filterStarred, showHidden, selectedTags, logMetadata, sourceTab])
   
   return (
     <div className="h-full flex flex-col bg-terminal-surface border-r border-terminal-border">
+      {/* Source Tabs */}
+      <div className="flex border-b border-terminal-border">
+        <button
+          onClick={() => setSourceTab('local')}
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors
+                    ${sourceTab === 'local' 
+                      ? 'text-terminal-accent border-b-2 border-terminal-accent bg-terminal-bg/30' 
+                      : 'text-terminal-text/60 hover:text-terminal-text hover:bg-terminal-bg/20'}`}
+        >
+          <Folder className="w-4 h-4" />
+          Local
+          {localCount > 0 && (
+            <span className="text-xs bg-terminal-bg px-1.5 py-0.5 rounded-full">{localCount}</span>
+          )}
+        </button>
+        <button
+          onClick={() => setSourceTab('imports')}
+          className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors
+                    ${sourceTab === 'imports' 
+                      ? 'text-terminal-accent border-b-2 border-terminal-accent bg-terminal-bg/30' 
+                      : 'text-terminal-text/60 hover:text-terminal-text hover:bg-terminal-bg/20'}`}
+        >
+          <FolderInput className="w-4 h-4" />
+          Imports
+          {importsCount > 0 && (
+            <span className="text-xs bg-terminal-bg px-1.5 py-0.5 rounded-full">{importsCount}</span>
+          )}
+        </button>
+      </div>
+      
       {/* Header */}
       <div className="p-4 border-b border-terminal-border">
         {/*<div className="flex items-center gap-2 mb-3">
@@ -224,9 +265,17 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
           </div>
         ) : filteredLogs.length === 0 ? (
           <div className="p-4 text-center text-terminal-text/50">
-            <Folder className="w-12 h-12 mx-auto mb-2 opacity-50" />
+            {sourceTab === 'imports' ? (
+              <FolderInput className="w-12 h-12 mx-auto mb-2 opacity-50" />
+            ) : (
+              <Folder className="w-12 h-12 mx-auto mb-2 opacity-50" />
+            )}
             <p>{searchQuery || filterStarred || showHidden ? 'No matching logs found' : 'No logs found'}</p>
-            <p className="text-xs mt-1">Place .cast files in ~/logs/terminal_logs</p>
+            <p className="text-xs mt-1">
+              {sourceTab === 'imports' 
+                ? 'Place .cast files in ~/logs/terminal_logs/imports' 
+                : 'Place .cast files in ~/logs/terminal_logs'}
+            </p>
           </div>
         ) : (
           <div className="p-2">

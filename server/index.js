@@ -99,33 +99,58 @@ async function parseLogMetadata(filePath, filename, stats) {
 // Get list of log files
 app.get('/api/logs', async (req, res) => {
   try {
-    // Ensure directory exists
+    // Ensure directories exist
     await fs.mkdir(LOG_DIR, { recursive: true })
+    const importsDir = path.join(LOG_DIR, 'imports')
+    await fs.mkdir(importsDir, { recursive: true })
     
-    const files = await fs.readdir(LOG_DIR)
     const logFiles = []
     
-    for (const file of files) {
-      const filePath = path.join(LOG_DIR, file)
-      const stats = await fs.stat(filePath)
+    // Helper to process files from a directory
+    const processDirectory = async (dir, source) => {
+      const files = await fs.readdir(dir)
       
-      if (!stats.isFile()) continue
-      
-      // Handle .cast, .json, and .asciinema files directly
-      // Handle .log files only if they're in asciinema format
-      const ext = path.extname(file).toLowerCase()
-      
-      if (['.cast', '.json', '.asciinema'].includes(ext)) {
-        const metadata = await parseLogMetadata(filePath, file, stats)
-        logFiles.push(metadata)
-      } else if (ext === '.log') {
-        // Check if .log file is in asciinema format
-        const isAscii = await isAsciinemaFormat(filePath)
-        if (isAscii) {
-          const metadata = await parseLogMetadata(filePath, file, stats)
+      for (const file of files) {
+        const filePath = path.join(dir, file)
+        const stats = await fs.stat(filePath)
+        
+        // Skip directories (including 'imports' in the main folder)
+        if (!stats.isFile()) continue
+        
+        // Handle .cast, .json, and .asciinema files directly
+        // Handle .log files only if they're in asciinema format
+        const ext = path.extname(file).toLowerCase()
+        
+        let metadata = null
+        if (['.cast', '.json', '.asciinema'].includes(ext)) {
+          metadata = await parseLogMetadata(filePath, file, stats)
+        } else if (ext === '.log') {
+          // Check if .log file is in asciinema format
+          const isAscii = await isAsciinemaFormat(filePath)
+          if (isAscii) {
+            metadata = await parseLogMetadata(filePath, file, stats)
+          }
+        }
+        
+        if (metadata) {
+          metadata.source = source
+          // For imports, prepend the subfolder to filename for API calls
+          if (source === 'imports') {
+            metadata.filename = `imports/${file}`
+          }
           logFiles.push(metadata)
         }
       }
+    }
+    
+    // Process main directory (local logs)
+    await processDirectory(LOG_DIR, 'local')
+    
+    // Process imports directory
+    try {
+      await processDirectory(importsDir, 'imports')
+    } catch (e) {
+      // Imports folder might not exist or be empty - that's ok
     }
     
     // Sort by recorded date, newest first
