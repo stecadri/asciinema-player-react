@@ -291,6 +291,74 @@ app.get('/api/logs/:filename/commands', async (req, res) => {
   }
 })
 
+// Convert cast file to plain text (extracts all terminal output)
+app.get('/api/logs/:filename/text', async (req, res) => {
+  try {
+    const filename = req.params.filename
+    const filePath = path.join(LOG_DIR, filename)
+    
+    // Security check
+    const resolvedPath = path.resolve(filePath)
+    if (!resolvedPath.startsWith(path.resolve(LOG_DIR))) {
+      return res.status(403).json({ error: 'Access denied' })
+    }
+    
+    // Check file exists and size
+    const stats = await fs.stat(filePath)
+    if (!stats.isFile()) {
+      return res.status(404).json({ error: 'File not found' })
+    }
+    if (stats.size > MAX_FILE_SIZE) {
+      return res.status(413).json({ error: 'File too large' })
+    }
+    
+    // Read and parse the cast file
+    const content = await fs.readFile(filePath, 'utf-8')
+    const lines = content.split('\n').filter(l => l.trim())
+    
+    if (lines.length === 0) {
+      return res.status(400).json({ error: 'Empty file' })
+    }
+    
+    // Skip header line, extract output events
+    const events = lines.slice(1)
+    let textOutput = ''
+    
+    for (const eventLine of events) {
+      try {
+        const event = JSON.parse(eventLine)
+        const [timestamp, eventType, data] = event
+        
+        // Only include output events
+        if (eventType === 'o' && data) {
+          textOutput += data
+        }
+      } catch {
+        // Skip malformed lines
+      }
+    }
+    
+    // Clean up ANSI escape sequences for cleaner text output
+    // This regex removes common ANSI codes (colors, cursor movement, etc.)
+    const cleanText = textOutput
+      .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '') // CSI sequences
+      .replace(/\x1b\][^\x07]*\x07/g, '')     // OSC sequences
+      .replace(/\x1b[PX^_][^\x1b]*\x1b\\/g, '') // String sequences
+      .replace(/\x1b[@-Z\\-_]/g, '')          // Single char escapes
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '') // Other control chars (except \t \n \r)
+    
+    // Set headers for file download
+    const baseName = path.basename(filename, path.extname(filename))
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="${baseName}.txt"`)
+    
+    res.send(cleanText)
+  } catch (error) {
+    console.error('Error converting to text:', error)
+    res.status(500).json({ error: error.message })
+  }
+})
+
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', logDir: LOG_DIR })

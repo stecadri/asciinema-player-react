@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { 
   Play, Pause, SkipBack, SkipForward,
   Maximize2, Settings, Star, MessageSquare, Share2, Flag,
-  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye, Tag, Terminal, Copy, Check
+  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye, Tag, Terminal, Copy, Check, FileText
 } from 'lucide-react'
 import useStore from '../store/useStore'
 import { formatTimestamp, formatDuration, formatDate, parseTimestamp, generateShareData } from '../utils/logParser'
@@ -485,6 +485,14 @@ export default function Player({ log, onBack }) {
           >
             <Share2 className="w-5 h-5" />
           </button>
+          <a
+            href={`/api/logs/${encodeURIComponent(log.filename)}/text`}
+            download
+            className="p-2 hover:bg-terminal-bg rounded-lg transition-colors"
+            title="Export as text"
+          >
+            <FileText className="w-5 h-5" />
+          </a>
           <button
             onClick={() => {
               setShowSettings(!showSettings)
