@@ -63,7 +63,8 @@ export default function Player({ log, onBack }) {
   const [copiedCommandId, setCopiedCommandId] = useState(null)
   
   const { 
-    toggleStar, toggleHidden, addComment, deleteComment, addMarker, deleteMarker, addTag, removeTag, getLogMetadata 
+    toggleStar, toggleHidden, addComment, deleteComment, addMarker, deleteMarker, addTag, removeTag, getLogMetadata,
+    terminalPalette, setTerminalPalette
   } = useStore()
   
   const metadata = getLogMetadata(log?.filename)
@@ -193,7 +194,7 @@ export default function Player({ log, onBack }) {
             preload: true,
             loop: false,
             speed: 1,
-            theme: 'asciinema',
+            theme: terminalPalette || 'asciinema',
             fit: 'both',
             controls: false,
             idleTimeLimit: 2
@@ -271,7 +272,7 @@ export default function Player({ log, onBack }) {
         playerInstanceRef.current = null
       }
     }
-  }, [log?.filename])
+  }, [log?.filename, terminalPalette])
   
   // Play/Pause
   const togglePlay = useCallback(() => {
@@ -1114,7 +1115,7 @@ export default function Player({ log, onBack }) {
             
             {/* Settings panel */}
             {showSettings && !showComments && !showMarkers && !showTags && !showCommands && (
-              <div className="p-3">
+              <div className="p-3 flex-1 overflow-y-auto">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-semibold">Settings</h3>
                   <button onClick={() => setShowSettings(false)}>
@@ -1123,11 +1124,83 @@ export default function Player({ log, onBack }) {
                 </div>
                 
                 <div className="space-y-4">
-                  <div className="text-xs text-terminal-text/50 space-y-1">
-                    <p><strong>Keyboard shortcuts:</strong></p>
-                    <p>Space - Play/Pause</p>
-                    <p>← / → - Seek ±5s</p>
-                    <p>F - Fullscreen</p>
+                  {/* Terminal Color Palette */}
+                  <div>
+                    <p className="text-xs text-terminal-text/50 mb-2"><strong>Terminal palette:</strong></p>
+                    <p className="text-[10px] text-terminal-text/40 mb-2">Dark themes</p>
+                    <div className="grid grid-cols-2 gap-1.5 mb-3">
+                      {[
+                        { id: 'asciinema', name: 'Asciinema', colors: ['#121314', '#d54e53', '#b9ca4a', '#e6c547', '#7aa6da', '#c397d8', '#70c0ba', '#eaeaea'] },
+                        { id: 'monokai', name: 'Monokai', colors: ['#272822', '#f92672', '#a6e22e', '#f4bf75', '#66d9ef', '#ae81ff', '#a1efe4', '#f8f8f2'] },
+                        { id: 'dracula', name: 'Dracula', colors: ['#282a36', '#ff5555', '#50fa7b', '#f1fa8c', '#bd93f9', '#ff79c6', '#8be9fd', '#f8f8f2'] },
+                        { id: 'nord', name: 'Nord', colors: ['#2e3440', '#bf616a', '#a3be8c', '#ebcb8b', '#81a1c1', '#b48ead', '#88c0d0', '#eceff4'] },
+                        { id: 'solarized-dark', name: 'Solarized Dark', colors: ['#002b36', '#dc322f', '#859900', '#b58900', '#268bd2', '#d33682', '#2aa198', '#eee8d5'] },
+                        { id: 'github-dark', name: 'GitHub Dark', colors: ['#0d1117', '#ff7b72', '#7ee787', '#d29922', '#79c0ff', '#d2a8ff', '#a5d6ff', '#c9d1d9'] },
+                      ].map((palette) => (
+                        <button
+                          key={palette.id}
+                          onClick={() => setTerminalPalette(palette.id)}
+                          className={`p-2 rounded border text-left transition-all ${
+                            terminalPalette === palette.id
+                              ? 'border-terminal-accent bg-terminal-accent/10'
+                              : 'border-terminal-border hover:border-terminal-accent/50'
+                          }`}
+                        >
+                          <p className="text-xs font-medium mb-1.5">{palette.name}</p>
+                          <div className="flex gap-0.5">
+                            {palette.colors.slice(0, 8).map((color, i) => (
+                              <div
+                                key={i}
+                                className="w-3 h-3 rounded-sm"
+                                style={{ backgroundColor: color }}
+                              />
+                            ))}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                    
+                    <p className="text-[10px] text-terminal-text/40 mb-2">Light themes</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: 'solarized-light', name: 'Solarized Light', colors: ['#fdf6e3', '#dc322f', '#859900', '#b58900', '#268bd2', '#d33682', '#2aa198', '#002b36'] },
+                        { id: 'tango', name: 'Tango', colors: ['#eeeeec', '#cc0000', '#4e9a06', '#c4a000', '#3465a4', '#75507b', '#06989a', '#2e3436'] },
+                        { id: 'github-light', name: 'GitHub Light', colors: ['#ffffff', '#cf222e', '#116329', '#4d2d00', '#0969da', '#8250df', '#1b7c83', '#24292f'] },
+                        { id: 'one-light', name: 'One Light', colors: ['#fafafa', '#e45649', '#50a14f', '#c18401', '#4078f2', '#a626a4', '#0184bc', '#383a42'] },
+                        { id: 'xcode', name: 'Xcode', colors: ['#ffffff', '#c41a16', '#007400', '#795da3', '#0000ff', '#a90d91', '#3f6e75', '#000000'] },
+                        { id: 'papercolor', name: 'Paper Color', colors: ['#eeeeee', '#af0000', '#008700', '#5f8700', '#0087af', '#878787', '#005f87', '#444444'] },
+                      ].map((palette) => (
+                        <button
+                          key={palette.id}
+                          onClick={() => setTerminalPalette(palette.id)}
+                          className={`p-2 rounded border text-left transition-all ${
+                            terminalPalette === palette.id
+                              ? 'border-terminal-accent bg-terminal-accent/10'
+                              : 'border-terminal-border hover:border-terminal-accent/50'
+                          }`}
+                        >
+                          <p className="text-xs font-medium mb-1.5">{palette.name}</p>
+                          <div className="flex gap-0.5">
+                            {palette.colors.slice(0, 8).map((color, i) => (
+                              <div
+                                key={i}
+                                className="w-3 h-3 rounded-sm border border-terminal-border/30"
+                                style={{ backgroundColor: color }}
+                              />
+                            ))}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  
+                  <div className="border-t border-terminal-border pt-4">
+                    <div className="text-xs text-terminal-text/50 space-y-1">
+                      <p><strong>Keyboard shortcuts:</strong></p>
+                      <p>Space - Play/Pause</p>
+                      <p>← / → - Seek ±5s</p>
+                      <p>F - Fullscreen</p>
+                    </div>
                   </div>
                   
                   <div className="text-xs text-terminal-text/50">

@@ -12,6 +12,9 @@ const useStore = create(
       // Theme (persisted)
       theme: 'dark', // 'dark' or 'light'
       
+      // Terminal color palette (persisted)
+      terminalPalette: 'asciinema', // asciinema, monokai, tango, solarized-dark, solarized-light, dracula, nord
+      
       // Log metadata (persisted)
       logMetadata: {}, // { [filename]: { starred, comments, markers, customTitle, ... } }
       
@@ -24,6 +27,7 @@ const useStore = create(
       })),
       
       setTheme: (theme) => set({ theme }),
+      setTerminalPalette: (terminalPalette) => set({ terminalPalette }),
       setIsPlaying: (isPlaying) => set({ isPlaying }),
       setCurrentTime: (currentTime) => set({ currentTime }),
       
@@ -229,6 +233,7 @@ const useStore = create(
           version: 1,
           exportedAt: new Date().toISOString(),
           theme: state.theme,
+          terminalPalette: state.terminalPalette,
           logMetadata: state.logMetadata
         }
         return JSON.stringify(exportPayload, null, 2)
@@ -248,6 +253,7 @@ const useStore = create(
           if (data.version === 1 || (data.logMetadata && typeof data.logMetadata === 'object')) {
             set((state) => ({
               theme: data.theme || state.theme,
+              terminalPalette: data.terminalPalette || state.terminalPalette,
               logMetadata: {
                 ...state.logMetadata,
                 ...data.logMetadata
@@ -264,12 +270,12 @@ const useStore = create(
       
       // Clear all data
       clearAllData: () => {
-        set({ logMetadata: {}, theme: 'dark' })
+        set({ logMetadata: {}, theme: 'dark', terminalPalette: 'asciinema' })
       }
     }),
     {
       name: 'terminal-log-player-storage',
-      partialize: (state) => ({ logMetadata: state.logMetadata, theme: state.theme })
+      partialize: (state) => ({ logMetadata: state.logMetadata, theme: state.theme, terminalPalette: state.terminalPalette })
     }
   )
 )
