@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { 
   Play, Pause, SkipBack, SkipForward,
   Maximize2, Settings, Star, MessageSquare, Share2, Flag,
-  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye, Tag, Terminal, Copy, Check, FileText
+  X, Plus, Trash2, Clock, AlertCircle, Loader2, EyeOff, Eye, Tag, Terminal, Copy, Check, FileText, ChevronRight
 } from 'lucide-react'
 import useStore from '../store/useStore'
 import { formatTimestamp, formatDuration, formatDate, parseTimestamp, generateShareData } from '../utils/logParser'
@@ -145,6 +145,10 @@ export default function Player({ log, onBack }) {
     
     let isCancelled = false
     
+    // Store current time before cleanup (for speed changes)
+    const preservedTime = playerInstanceRef.current ? currentTime : 0
+    const wasPlaying = isPlaying
+    
     // Cleanup previous instance
     if (timeIntervalRef.current) {
       clearInterval(timeIntervalRef.current)
@@ -193,7 +197,7 @@ export default function Player({ log, onBack }) {
             autoPlay: false,
             preload: true,
             loop: false,
-            speed: 1,
+            speed: speed,
             theme: terminalPalette || 'asciinema',
             fit: 'both',
             controls: false,
@@ -212,6 +216,20 @@ export default function Player({ log, onBack }) {
         // The player is already created - set loading to false
         // The player will show its own loading state
         setIsLoading(false)
+        
+        // Restore playback position if we had one (e.g., speed change)
+        if (preservedTime > 0) {
+          setTimeout(() => {
+            if (playerInstanceRef.current && !isCancelled) {
+              playerInstanceRef.current.seek(preservedTime)
+              setCurrentTime(preservedTime)
+              if (wasPlaying) {
+                playerInstanceRef.current.play()
+                setIsPlaying(true)
+              }
+            }
+          }, 100)
+        }
         
         // Try to get duration once player loads the recording
         const checkDuration = async () => {
@@ -272,7 +290,7 @@ export default function Player({ log, onBack }) {
         playerInstanceRef.current = null
       }
     }
-  }, [log?.filename, terminalPalette])
+  }, [log?.filename, terminalPalette, speed])
   
   // Play/Pause
   const togglePlay = useCallback(() => {
@@ -739,12 +757,47 @@ export default function Player({ log, onBack }) {
                   <SkipForward className="w-4 h-4" />
                 </button>
                 
+                {/* Skip to next command */}
+                {commands.length > 0 && (
+                  <button
+                    onClick={() => {
+                      const nextCmd = commands.find(cmd => cmd.timestamp > currentTime + 0.5)
+                      if (nextCmd) {
+                        seek(nextCmd.timestamp)
+                      }
+                    }}
+                    className="p-2 hover:bg-terminal-bg rounded-lg transition-colors flex items-center gap-1"
+                    title="Skip to next command"
+                  >
+                    <Terminal className="w-3 h-3" />
+                    <ChevronRight className="w-3 h-3 -ml-1" />
+                  </button>
+                )}
+                
                 <span className="text-sm text-terminal-text/60 ml-2">
                   {formatTimestamp(currentTime)} / {formatTimestamp(duration)}
                 </span>
               </div>
               
               <div className="flex items-center gap-2">
+                {/* Speed control */}
+                <div className="flex items-center bg-terminal-bg rounded-lg">
+                  {[0.5, 1, 1.5, 2].map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => setSpeed(s)}
+                      className={`px-2 py-1 text-xs font-medium transition-colors ${
+                        speed === s
+                          ? 'bg-terminal-accent text-terminal-bg rounded-lg'
+                          : 'text-terminal-text/60 hover:text-terminal-text'
+                      }`}
+                      title={`${s}x speed`}
+                    >
+                      {s}x
+                    </button>
+                  ))}
+                </div>
+                
                 {/* Quick marker button */}
                 <button
                   onClick={() => {
