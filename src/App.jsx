@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import LogBrowser from './components/LogBrowser'
 import Player from './components/Player'
 import useStore from './store/useStore'
-import { Terminal, RefreshCw, AlertCircle, Sun, Moon } from 'lucide-react'
+import { Terminal, RefreshCw, AlertCircle, Sun, Moon, Download, Upload } from 'lucide-react'
 
 function App() {
   const [logs, setLogs] = useState([])
@@ -10,8 +10,10 @@ function App() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
   const [logDir, setLogDir] = useState('')
+  const [importStatus, setImportStatus] = useState(null) // { type: 'success' | 'error', message: string }
+  const fileInputRef = useRef(null)
   
-  const { theme, toggleTheme, logMetadata } = useStore()
+  const { theme, toggleTheme, logMetadata, exportData, importData } = useStore()
   
   // Apply theme class to document - run immediately and on changes
   useEffect(() => {
@@ -82,6 +84,53 @@ function App() {
     setSelectedLog(null)
   }
   
+  // Export data to file
+  const handleExport = () => {
+    const data = exportData()
+    const blob = new Blob([data], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `terminal-log-player-backup-${new Date().toISOString().split('T')[0]}.json`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    
+    setImportStatus({ type: 'success', message: 'Data exported successfully!' })
+    setTimeout(() => setImportStatus(null), 3000)
+  }
+  
+  // Trigger file input
+  const handleImportClick = () => {
+    fileInputRef.current?.click()
+  }
+  
+  // Handle file selection
+  const handleFileSelect = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    
+    const reader = new FileReader()
+    reader.onload = (event) => {
+      const result = importData(event.target.result)
+      if (result.success) {
+        setImportStatus({ type: 'success', message: result.message })
+      } else {
+        setImportStatus({ type: 'error', message: result.message })
+      }
+      setTimeout(() => setImportStatus(null), 3000)
+    }
+    reader.onerror = () => {
+      setImportStatus({ type: 'error', message: 'Failed to read file' })
+      setTimeout(() => setImportStatus(null), 3000)
+    }
+    reader.readAsText(file)
+    
+    // Reset file input
+    e.target.value = ''
+  }
+  
   return (
     <div className="h-screen flex flex-col bg-terminal-bg text-terminal-text">
       {/* Header */}
@@ -100,6 +149,31 @@ function App() {
           </div>
           
           <div className="flex items-center gap-2">
+            <button
+              onClick={handleExport}
+              className="flex items-center p-2 bg-terminal-bg hover:bg-terminal-border rounded-lg transition-colors"
+              title="Export data"
+            >
+              <Download className="w-5 h-5" />
+            </button>
+            
+            <button
+              onClick={handleImportClick}
+              className="flex items-center gap-2 p-2 bg-terminal-bg hover:bg-terminal-border rounded-lg transition-colors"
+              title="Import data"
+            >
+              <Upload className="w-5 h-5" />
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleFileSelect}
+              className="hidden"
+            />
+            
+            <div className="w-px h-6 bg-terminal-border mx-1" />
+            
             <button
               onClick={toggleTheme}
               className="p-2 bg-terminal-bg hover:bg-terminal-border rounded-lg transition-colors"
@@ -205,6 +279,22 @@ function App() {
           </div>
         )}
       </main>
+      
+      {/* Import/Export status toast */}
+      {importStatus && (
+        <div className={`fixed bottom-4 right-4 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 z-50 
+                      ${importStatus.type === 'success' 
+                        ? 'bg-terminal-green text-white' 
+                        : 'bg-terminal-red text-white'}`}
+        >
+          {importStatus.type === 'success' ? (
+            <Download className="w-4 h-4" />
+          ) : (
+            <AlertCircle className="w-4 h-4" />
+          )}
+          <span className="font-medium">{importStatus.message}</span>
+        </div>
+      )}
     </div>
   )
 }

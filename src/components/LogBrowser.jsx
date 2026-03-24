@@ -101,10 +101,10 @@ export default function LogBrowser({ logs, isLoading, onSelectLog, selectedLog }
     <div className="h-full flex flex-col bg-terminal-surface border-r border-terminal-border">
       {/* Header */}
       <div className="p-4 border-b border-terminal-border">
-        <div className="flex items-center gap-2 mb-3">
+        {/*<div className="flex items-center gap-2 mb-3">
           <Terminal className="w-5 h-5 text-terminal-accent" />
           <h2 className="font-semibold text-lg">Terminal Logs</h2>
-        </div>
+        </div>*/}
         
         {/* Search */}
         <div className="relative">

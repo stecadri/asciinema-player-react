@@ -220,6 +220,51 @@ const useStore = create(
         return Object.entries(state.logMetadata)
           .filter(([_, meta]) => meta.starred)
           .map(([filename, meta]) => ({ filename, ...meta }))
+      },
+      
+      // Export all data to JSON
+      exportData: () => {
+        const state = get()
+        const exportPayload = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          theme: state.theme,
+          logMetadata: state.logMetadata
+        }
+        return JSON.stringify(exportPayload, null, 2)
+      },
+      
+      // Import data from JSON
+      importData: (jsonString) => {
+        try {
+          const data = JSON.parse(jsonString)
+          
+          // Validate the import
+          if (!data || typeof data !== 'object') {
+            throw new Error('Invalid data format')
+          }
+          
+          // Handle version 1 format
+          if (data.version === 1 || (data.logMetadata && typeof data.logMetadata === 'object')) {
+            set((state) => ({
+              theme: data.theme || state.theme,
+              logMetadata: {
+                ...state.logMetadata,
+                ...data.logMetadata
+              }
+            }))
+            return { success: true, message: 'Data imported successfully' }
+          }
+          
+          throw new Error('Unrecognized data format')
+        } catch (error) {
+          return { success: false, message: error.message }
+        }
+      },
+      
+      // Clear all data
+      clearAllData: () => {
+        set({ logMetadata: {}, theme: 'dark' })
       }
     }),
     {
